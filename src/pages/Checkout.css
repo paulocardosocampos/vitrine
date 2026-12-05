@@ -1,0 +1,157 @@
+.checkout-page {
+    padding: 40px 0 80px;
+    background-color: var(--bg-color);
+    min-height: calc(100vh - 70px);
+}
+
+.checkout-container {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    max-width: 1000px;
+}
+
+.checkout-plans {
+    width: 100%;
+}
+
+.plan-card {
+    background-color: var(--card-bg);
+    border: 2px solid var(--primary);
+    border-radius: var(--radius-lg);
+    padding: 32px;
+    box-shadow: var(--shadow-md);
+    text-align: center;
+}
+
+.plan-card h2 {
+    font-size: 1.5rem;
+    color: var(--text-main);
+    margin-bottom: 16px;
+}
+
+.plan-price {
+    font-size: 2.5rem;
+    font-weight: 800;
+    color: var(--text-main);
+    margin-bottom: 24px;
+}
+
+.plan-features {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    text-align: left;
+    max-width: 400px;
+    margin: 0 auto;
+}
+
+.plan-features li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1rem;
+    color: var(--text-main);
+}
+
+.plan-options {
+    margin-top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.plan-btn {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background-color: var(--bg-color);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.plan-btn:hover {
+    border-color: var(--primary);
+}
+
+.plan-btn.active {
+    border-color: var(--primary);
+    background-color: rgba(234, 159, 13, 0.1);
+    box-shadow: 0 0 0 2px var(--primary);
+}
+
+.checkout-payment-box {
+    background-color: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 32px;
+    box-shadow: var(--shadow-sm);
+    position: relative;
+}
+
+.payment-title {
+    font-size: 1.5rem;
+    color: var(--text-main);
+    margin-bottom: 8px;
+}
+
+.payment-brick-container {
+    margin-top: 24px;
+    min-height: 400px;
+    /* Reserves space while brick loads */
+}
+
+.processing-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(255, 255, 255, 0.9);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-lg);
+    z-index: 10;
+}
+
+.spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid var(--border-color);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 16px;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (min-width: 768px) {
+    .checkout-container {
+        flex-direction: row;
+        align-items: flex-start;
+    }
+
+    .checkout-plans {
+        width: 350px;
+        flex-shrink: 0;
+        position: sticky;
+        top: 24px;
+    }
+
+    .checkout-payment-box {
+        flex: 1;
+    }
+}
