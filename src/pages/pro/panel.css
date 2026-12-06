@@ -1,0 +1,56 @@
+.grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; }
+.grid-2-even { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 1000px) { .grid-2, .grid-2-even { grid-template-columns: 1fr; } }
+.list-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-2); }
+.list-row:last-child { border-bottom: 0; }
+.progress { height: 8px; background: var(--line-2); border-radius: 99px; overflow: hidden; }
+.progress > div { height: 100%; background: linear-gradient(90deg, var(--brand-500), var(--brand-700)); border-radius: 99px; transition: width .4s; }
+
+/* Kanban */
+.kanban { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+.kcol { background: #eef2f7; border-radius: var(--r-lg); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 300px; }
+.kcol.drop { outline: 2px dashed var(--brand-500); background: var(--brand-50); }
+.kcol-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: .88rem; padding: 2px 4px; }
+.kcard { background: #fff; border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; cursor: grab; box-shadow: var(--sh-xs); display: flex; flex-direction: column; gap: 6px; }
+.kcard:hover { border-color: var(--brand-200); }
+.kcard:active { cursor: grabbing; }
+
+/* Gallery manager */
+.gm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.gm-item { position: relative; border-radius: var(--r-md); overflow: hidden; aspect-ratio: 1; background: var(--line-2); }
+.gm-item img { width: 100%; height: 100%; object-fit: cover; }
+.gm-item .icon-btn { position: absolute; top: 8px; right: 8px; background: rgb(255 255 255 / .92); }
+.gm-add { border: 2px dashed var(--line); border-radius: var(--r-md); aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-weight: 500; font-size: .88rem; cursor: pointer; transition: all .15s; }
+.gm-add:hover { border-color: var(--brand-500); color: var(--brand-600); background: var(--brand-50); }
+
+.media-edit { position: relative; border-radius: var(--r-lg); overflow: hidden; }
+.media-cover { height: 180px; background: linear-gradient(135deg, var(--brand-100), var(--brand-200)) center/cover; }
+.media-btn { position: absolute; background: rgb(15 23 42 / .7); color: #fff; padding: 6px 12px; border-radius: 99px; font-size: .8rem; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+
+/* Calendar overrides */
+.rbc-calendar { font-family: inherit; font-size: .85rem; }
+.rbc-toolbar button { border-radius: 8px !important; color: var(--ink-2); border-color: var(--line); font-size: .85rem; }
+.rbc-toolbar button.rbc-active { background: var(--brand-600); color: #fff; border-color: var(--brand-600); box-shadow: none; }
+.rbc-toolbar .rbc-toolbar-label { font-weight: 700; text-transform: capitalize; }
+.rbc-event { border-radius: 6px; padding: 2px 6px; font-size: .78rem; border: 0; }
+.rbc-today { background: var(--brand-50); }
+.rbc-header { padding: 8px 4px; font-weight: 600; text-transform: capitalize; }
+.rbc-month-view, .rbc-time-view { border-radius: 12px; border-color: var(--line); }
+
+/* Receipt print */
+.receipt { background: #fff; max-width: 760px; margin: 0 auto; padding: 48px; border: 1px solid var(--line); border-radius: 12px; color: #111; }
+.receipt h1 { font-size: 1.6rem; letter-spacing: .1em; text-transform: uppercase; }
+.receipt-amount { font-size: 1.6rem; font-weight: 800; border: 2px solid #111; padding: 8px 16px; border-radius: 8px; }
+.receipt-sign { margin-top: 64px; text-align: center; }
+.receipt-sign div { border-top: 1px solid #111; width: 320px; margin: 0 auto; padding-top: 6px; }
+@media print {
+  .receipt { border: 0; padding: 0; }
+  .panel { display: block; }
+  .panel-content { padding: 0; }
+}
+
+.plan-current { background: linear-gradient(135deg, #0b1630, #1d44c4); color: #fff; border-radius: var(--r-xl); padding: 28px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: center; }
+.plan-current h2 { color: #fff; }
+.usage { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.usage .progress { background: rgb(255 255 255 / .15); }
+.usage .progress > div { background: var(--accent); }

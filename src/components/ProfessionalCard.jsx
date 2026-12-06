@@ -1,91 +1,55 @@
-import { useState, useEffect } from 'react';
-import { MapPin, Heart } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import StarRating from './StarRating';
+import { Link, useNavigate } from 'react-router-dom';
+import { Heart, MapPin, BadgeCheck, Star, Crown, Home } from 'lucide-react';
+import { useState } from 'react';
+import { useAuth } from '../lib/auth';
+import { api } from '../lib/api';
+import { money } from '../lib/format';
+import { Avatar, useToast } from './ui';
 import './ProfessionalCard.css';
 
-export default function ProfessionalCard({ professional }) {
-    const [isFavorite, setIsFavorite] = useState(false);
+export default function ProfessionalCard({ p, favorite: initialFav = false, onFavoriteChange }) {
+  const { user } = useAuth();
+  const [fav, setFav] = useState(initialFav);
+  const toast = useToast();
+  const navigate = useNavigate();
 
-    useEffect(() => {
-        const favorites = JSON.parse(localStorage.getItem('vitrineFavorites') || '[]');
-        setIsFavorite(favorites.includes(professional.id));
-    }, [professional.id]);
+  const toggleFav = async (e) => {
+    e.preventDefault();
+    if (!user) return navigate('/entrar?next=' + encodeURIComponent(location.pathname));
+    try {
+      const r = fav ? await api.del(`/me/favorites/${p.id}`) : await api.put(`/me/favorites/${p.id}`);
+      setFav(r.favorite);
+      onFavoriteChange?.(r.favorite);
+      toast(r.favorite ? 'Adicionado aos favoritos' : 'Removido dos favoritos');
+    } catch (err) { toast(err.message, 'error'); }
+  };
 
-    const toggleFavorite = (e) => {
-        e.preventDefault(); // Prevent link navigation if clicked inside a link
-        const favorites = JSON.parse(localStorage.getItem('vitrineFavorites') || '[]');
-
-        let newFavorites;
-        if (favorites.includes(professional.id)) {
-            newFavorites = favorites.filter(id => id !== professional.id);
-            setIsFavorite(false);
-        } else {
-            newFavorites = [...favorites, professional.id];
-            setIsFavorite(true);
-        }
-
-        localStorage.setItem('vitrineFavorites', JSON.stringify(newFavorites));
-
-        // Dispatch custom event to notify other components (like Favorites page) of the change
-        window.dispatchEvent(new Event('favoritesUpdated'));
-    };
-
-    return (
-        <div className="card" style={{ position: 'relative' }}>
-            <button
-                onClick={toggleFavorite}
-                className="favorite-btn"
-                style={{
-                    position: 'absolute',
-                    top: '12px',
-                    right: '12px',
-                    background: 'white',
-                    border: 'none',
-                    borderRadius: '50%',
-                    width: '36px',
-                    height: '36px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    boxShadow: 'var(--shadow-md)',
-                    zIndex: 10,
-                    color: isFavorite ? '#ef4444' : 'var(--text-muted)',
-                    transition: 'all 0.2s ease'
-                }}
-                title={isFavorite ? "Remover dos Favoritos" : "Adicionar aos Favoritos"}
-            >
-                <Heart size={20} fill={isFavorite ? "#ef4444" : "none"} />
-            </button>
-            <div className="card-header">
-                <img
-                    src={professional.avatar}
-                    alt={professional.name}
-                    className="card-avatar"
-                />
-                <div className="card-info">
-                    <h3 className="card-name">{professional.name}</h3>
-                    <p className="card-category">{professional.category}</p>
-                </div>
-            </div>
-
-            <div className="card-body">
-                <div className="card-location">
-                    <MapPin size={16} />
-                    <span>{professional.neighborhood}, Araçatuba</span>
-                </div>
-
-                <div style={{ marginTop: '12px' }}>
-                    <StarRating rating={professional.rating} count={professional.reviewsCount} />
-                </div>
-            </div>
-
-            <div className="card-footer">
-                <Link to={`/profissional/${professional.id}`} className="btn btn-primary" style={{ width: '100%' }}>
-                    Ver Vitrine
-                </Link>
-            </div>
+  return (
+    <Link to={`/p/${p.slug}`} className={`pcard ${p.featured ? 'pcard-featured' : ''}`}>
+      <div className="pcard-cover" style={{ backgroundImage: `${p.cover_url ? `url(${p.cover_url}), ` : ""}linear-gradient(135deg, #dbe7fe, #bfd3fe)` }}>
+        {p.featured ? <span className="badge badge-accent pcard-tag"><Crown size={12} /> Destaque</span> : null}
+        <button className={`pcard-fav ${fav ? 'on' : ''}`} onClick={toggleFav} aria-label={fav ? 'Remover dos favoritos' : 'Favoritar'}>
+          <Heart size={18} fill={fav ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+      <div className="pcard-body">
+        <div className="pcard-avatar"><Avatar src={p.avatar_url} name={p.display_name} size={60} /></div>
+        <div className="pcard-cat">{p.category}</div>
+        <h3 className="pcard-name">
+          <span className="truncate">{p.display_name}</span>
+          {(p.verified || p.premium_badge) ? <BadgeCheck size={17} className="text-primary" aria-label="Verificado" /> : null}
+        </h3>
+        {p.headline && <p className="pcard-headline">{p.headline}</p>}
+        <div className="pcard-meta">
+          <span className="row" style={{ gap: 4 }}>
+            <Star size={14} fill="#f5b014" color="#f5b014" />
+            {p.rating_count ? <><strong>{Number(p.rating_avg).toFixed(1)}</strong><span className="muted">({p.rating_count})</span></> : <span className="muted">Novo</span>}
+          </span>
+          <span className="row muted" style={{ gap: 4 }}><MapPin size={14} /> {p.neighborhood}</span>
+          {p.attends_at_home ? <span className="row muted" style={{ gap: 4 }}><Home size={14} /> Domicílio</span> : null}
         </div>
-    );
+        {p.min_price_cents ? <div className="pcard-price">a partir de <strong>{money(p.min_price_cents)}</strong></div> : null}
+      </div>
+    </Link>
+  );
 }
