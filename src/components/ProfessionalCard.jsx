@@ -45,7 +45,7 @@ export default function ProfessionalCard({ p, favorite: initialFav = false, onFa
             <Star size={14} fill="#f5b014" color="#f5b014" />
             {p.rating_count ? <><strong>{Number(p.rating_avg).toFixed(1)}</strong><span className="muted">({p.rating_count})</span></> : <span className="muted">Novo</span>}
           </span>
-          <span className="row muted" style={{ gap: 4 }}><MapPin size={14} /> {p.neighborhood}</span>
+          <span className="row muted" style={{ gap: 4 }}><MapPin size={14} /> {p.distance_km != null ? `${String(p.distance_km).replace('.', ',')} km · ` : ''}{p.neighborhood ? `${p.neighborhood}, ${p.city}` : p.city}</span>
           {p.attends_at_home ? <span className="row muted" style={{ gap: 4 }}><Home size={14} /> Domicílio</span> : null}
         </div>
         {p.min_price_cents ? <div className="pcard-price">a partir de <strong>{money(p.min_price_cents)}</strong></div> : null}

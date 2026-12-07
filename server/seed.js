@@ -13,15 +13,15 @@ const hash = (p) => bcrypt.hashSync(p, 11);
 const plans = [
   {
     code: 'free', name: 'Grátis', tagline: 'Comece a ser encontrado', price_monthly_cents: 0, price_yearly_cents: 0, trial_days: 0, sort: 0,
-    features: { maxServices: 5, maxPhotos: 3, agenda: false, crm: false, receipts: false, paymentLinks: false, reports: false, featured: false, verifiedBadge: false },
+    features: { maxServices: 5, maxPhotos: 3, maxServiceCities: 1, agenda: false, crm: false, receipts: false, paymentLinks: false, reports: false, featured: false, verifiedBadge: false },
   },
   {
     code: 'pro', name: 'Profissional', tagline: 'Vitrine + ferramentas de gestão', price_monthly_cents: 3990, price_yearly_cents: 39900, trial_days: 14, highlight: 1, sort: 1,
-    features: { maxServices: 30, maxPhotos: 20, agenda: true, crm: true, receipts: true, paymentLinks: true, reports: true, featured: false, verifiedBadge: false },
+    features: { maxServices: 30, maxPhotos: 20, maxServiceCities: 5, agenda: true, crm: true, receipts: true, paymentLinks: true, reports: true, featured: false, verifiedBadge: false },
   },
   {
     code: 'premium', name: 'Premium', tagline: 'Destaque máximo na busca', price_monthly_cents: 6990, price_yearly_cents: 69900, trial_days: 7, sort: 2,
-    features: { maxServices: 100, maxPhotos: 50, agenda: true, crm: true, receipts: true, paymentLinks: true, reports: true, featured: true, verifiedBadge: true },
+    features: { maxServices: 100, maxPhotos: 50, maxServiceCities: 99, agenda: true, crm: true, receipts: true, paymentLinks: true, reports: true, featured: true, verifiedBadge: true },
   },
 ];
 
@@ -43,7 +43,48 @@ const neighborhoods = [
   ['Jussara', -21.1850, -50.4330], ['Morada dos Nobres', -21.2280, -50.4560], ['Vila Estádio', -21.2050, -50.4300],
 ];
 
+// ----------------- Regiões (um domínio por região) -----------------
+// Região = mercado local: a cidade-sede + cidades vizinhas com economia integrada.
+// [slug, nome, marca curta, UF, lat, lng, status, cidades: [nome, lat, lng, sede?]]
+const regions = [
+  ['aracatuba', 'Araçatuba e região', 'Araçatuba', 'SP', -21.2089, -50.4328, 'active', [
+    ['Araçatuba', -21.2089, -50.4328, 1], ['Birigui', -21.2886, -50.3400], ['Guararapes', -21.2608, -50.6427], ['Coroados', -21.3522, -50.2858],
+    ['Glicério', -21.3811, -50.2128], ['Bilac', -21.4033, -50.4747], ['Penápolis', -21.4196, -50.0773], ['Santo Antônio do Aracanguá', -20.9333, -50.4981]]],
+  ['campinas', 'Campinas e região', 'Campinas', 'SP', -22.9056, -47.0608, 'soon', [
+    ['Campinas', -22.9056, -47.0608, 1], ['Valinhos', -22.9707, -46.9958], ['Vinhedo', -23.0297, -46.9750], ['Sumaré', -22.8219, -47.2669],
+    ['Hortolândia', -22.8583, -47.2200], ['Paulínia', -22.7611, -47.1542]]],
+  ['bauru', 'Bauru, Jaú, Botucatu e região', 'Bauru', 'SP', -22.3246, -49.0871, 'soon', [
+    ['Bauru', -22.3246, -49.0871, 1], ['Jaú', -22.2964, -48.5578], ['Botucatu', -22.8858, -48.4450], ['Lençóis Paulista', -22.5986, -48.8003],
+    ['Pederneiras', -22.3519, -48.7750], ['Agudos', -22.4694, -48.9864], ['Piratininga', -22.4122, -49.1336]]],
+  ['riopreto', 'São José do Rio Preto e região', 'Rio Preto', 'SP', -20.8113, -49.3758, 'soon', [
+    ['São José do Rio Preto', -20.8113, -49.3758, 1], ['Mirassol', -20.8169, -49.5206], ['Bady Bassitt', -20.9183, -49.4453],
+    ['Cedral', -20.9028, -49.2675], ['Guapiaçu', -20.7950, -49.2203]]],
+  ['jundiai', 'Jundiaí e região', 'Jundiaí', 'SP', -23.1857, -46.8978, 'soon', [['Jundiaí', -23.1857, -46.8978, 1]]],
+  ['sjcampos', 'São José dos Campos e região', 'São José dos Campos', 'SP', -23.1896, -45.8841, 'soon', [['São José dos Campos', -23.1896, -45.8841, 1]]],
+  ['riodejaneiro', 'Rio de Janeiro', 'Rio de Janeiro', 'RJ', -22.9068, -43.1729, 'soon', [['Rio de Janeiro', -22.9068, -43.1729, 1]]],
+  ['ribeirao', 'Ribeirão Preto e região', 'Ribeirão Preto', 'SP', -21.1704, -47.8103, 'soon', [['Ribeirão Preto', -21.1704, -47.8103, 1]]],
+  ['limeira', 'Limeira e região', 'Limeira', 'SP', -22.5642, -47.4017, 'soon', [['Limeira', -22.5642, -47.4017, 1]]],
+  ['sanca', 'São Carlos, Araraquara e região', 'São Carlos', 'SP', -22.0175, -47.8909, 'soon', [
+    ['São Carlos', -22.0175, -47.8909, 1], ['Araraquara', -21.7845, -48.1780], ['Ibaté', -21.9547, -47.9967], ['Américo Brasiliense', -21.7286, -48.1036]]],
+  ['franca', 'Franca e região', 'Franca', 'SP', -20.5386, -47.4008, 'soon', [['Franca', -20.5386, -47.4008, 1]]],
+  ['capital', 'São Paulo (capital)', 'Capital', 'SP', -23.5505, -46.6333, 'soon', [['São Paulo', -23.5505, -46.6333, 1]]],
+  ['goiania', 'Goiânia e região', 'Goiânia', 'GO', -16.6869, -49.2648, 'soon', [['Goiânia', -16.6869, -49.2648, 1]]],
+  ['belohorizonte', 'Belo Horizonte e região', 'Belo Horizonte', 'MG', -19.9167, -43.9345, 'soon', [['Belo Horizonte', -19.9167, -43.9345, 1]]],
+];
+
 tx(() => {
+  for (const [slug, name, short, uf, lat, lng, status, cities] of regions) {
+    const domain = `vitrine${slug}.com.br`;
+    q.run(`INSERT INTO regions (slug, name, short_name, state, status, lat, lng, primary_domain) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(slug) DO NOTHING`, slug, name, short, uf, status, lat, lng, domain);
+    const regionId = q.get('SELECT id FROM regions WHERE slug = ?', slug).id;
+    for (const d of [domain, `www.${domain}`]) q.run('INSERT OR IGNORE INTO region_domains (domain, region_id) VALUES (?, ?)', d, regionId);
+    for (const [cName, cLat, cLng, hub] of cities) {
+      q.run(`INSERT INTO cities (region_id, name, state, slug, lat, lng, is_hub) VALUES (?,?,?,?,?,?,?) ON CONFLICT(slug) DO NOTHING`,
+        regionId, cName, uf, slugify(`${cName}-${uf}`), cLat, cLng, hub ? 1 : 0);
+    }
+  }
+  setSetting('default_region', 'aracatuba');
   for (const p of plans) {
     q.run(`INSERT INTO plans (code, name, tagline, price_monthly_cents, price_yearly_cents, trial_days, features, highlight, sort)
       VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING`,
@@ -51,7 +92,6 @@ tx(() => {
   }
   categories.forEach(([name, icon], i) =>
     q.run('INSERT INTO categories (name, slug, icon, sort) VALUES (?,?,?,?) ON CONFLICT(slug) DO NOTHING', name, slugify(name), icon, i));
-  q.run("INSERT INTO cities (name, state, slug, lat, lng) VALUES ('Araçatuba','SP','aracatuba-sp',-21.2089,-50.4328) ON CONFLICT(slug) DO NOTHING");
   const city = q.get("SELECT id FROM cities WHERE slug = 'aracatuba-sp'");
   for (const [n, lat, lng] of neighborhoods) q.run('INSERT OR IGNORE INTO neighborhoods (city_id, name, lat, lng) VALUES (?,?,?,?)', city.id, n, lat, lng);
   setSetting('require_approval', true);
@@ -67,6 +107,8 @@ if (!q.get('SELECT 1 AS x FROM users WHERE email = ?', masterEmail)) {
 if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'")) {
   const cat = (name) => q.get('SELECT id FROM categories WHERE name = ?', name).id;
   const nb = (name) => q.get('SELECT id, city_id FROM neighborhoods WHERE name = ?', name);
+  const cityId = (name) => q.get('SELECT id FROM cities WHERE name = ?', name).id;
+  const region = q.get("SELECT id FROM regions WHERE slug = 'aracatuba'");
   const demoPass = hash('Demo@2026');
 
   insert('users', { id: uid(), name: 'Equipe Suporte', email: 'admin@demo.com', password_hash: demoPass, role: 'admin' });
@@ -78,17 +120,17 @@ if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'"))
   });
 
   const pros = [
-    { email: 'ana@demo.com', name: 'Ana Silva', cat: 'Manicures e pedicures', nb: 'Centro', plan: 'pro', headline: 'Unhas em gel, fibra e esmaltação impecável',
+    { email: 'ana@demo.com', name: 'Ana Silva', cat: 'Manicures e pedicures', nb: 'Centro', serves: ['Birigui'], plan: 'pro', headline: 'Unhas em gel, fibra e esmaltação impecável',
       bio: 'Especialista em unhas de gel, fibra de vidro e esmaltação tradicional. Atendimento com hora marcada, materiais esterilizados e ambiente climatizado para o seu bem-estar.',
       avatar: 'https://i.pravatar.cc/300?u=a1', cover: 'https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&q=80&w=1400',
       services: [['Manicure simples', 3500, 'fixed', 45], ['Pedicure simples', 4000, 'fixed', 50], ['Alongamento em gel', 12000, 'fixed', 120], ['Manutenção do gel', 8000, 'fixed', 90]],
       gallery: ['https://images.unsplash.com/photo-1522337660859-02fbefca4702?auto=format&fit=crop&q=80&w=800'] },
-    { email: 'beatriz@demo.com', name: 'Beatriz Doces', cat: 'Confeitaria e doces', nb: 'Planalto', plan: 'premium', headline: 'Bolos decorados e doces finos para sua festa',
+    { email: 'beatriz@demo.com', name: 'Beatriz Doces', cat: 'Confeitaria e doces', nb: 'Planalto', serves: ['Birigui', 'Guararapes', 'Bilac'], plan: 'premium', headline: 'Bolos decorados e doces finos para sua festa',
       bio: 'Bolos decorados para todas as ocasiões. Docinhos gourmet, opções tradicionais e personalizadas para sua festa ser inesquecível. Encomendas com 5 dias de antecedência.',
       avatar: 'https://i.pravatar.cc/300?u=b2', cover: 'https://images.unsplash.com/photo-1587314168485-3236d6710814?auto=format&fit=crop&q=80&w=1400',
       services: [['Bolo decorado (kg)', 7500, 'fixed'], ['Cento de brigadeiros gourmet', 9000, 'fixed'], ['Kit festa (20 pessoas)', 25000, 'from']],
       gallery: ['https://images.unsplash.com/photo-1587314168485-3236d6710814?auto=format&fit=crop&q=80&w=800'] },
-    { email: 'camila@demo.com', name: 'Camila Tranças', cat: 'Trancistas', nb: 'Ipanema', plan: 'pro', headline: 'Box braids, nagô e twist com acabamento perfeito',
+    { email: 'camila@demo.com', name: 'Camila Tranças', cat: 'Trancistas', city: 'Birigui', serves: ['Araçatuba', 'Coroados'], plan: 'pro', headline: 'Box braids, nagô e twist com acabamento perfeito',
       bio: 'Tranças nagô, box braids, twist e muito mais. Trabalho com materiais de alta qualidade e técnicas que protegem seu cabelo natural.',
       avatar: 'https://i.pravatar.cc/300?u=c3', cover: 'https://images.unsplash.com/photo-1580618672591-eb180b1a973f?auto=format&fit=crop&q=80&w=1400',
       services: [['Box braids', 18000, 'from', 300], ['Nagô (metade)', 8000, 'fixed', 120], ['Manutenção', 10000, 'fixed', 150]],
@@ -102,7 +144,7 @@ if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'"))
       avatar: 'https://i.pravatar.cc/300?img=5', cover: 'https://images.unsplash.com/photo-1522337660859-02fbefca4702?auto=format&fit=crop&q=80&w=1400',
       services: [['Design com henna', 4500, 'fixed', 40], ['Extensão de cílios volume brasileiro', 15000, 'fixed', 120], ['Brow lamination', 11000, 'fixed', 60]],
       gallery: ['https://images.unsplash.com/photo-1588514986617-5e8a605f6620?auto=format&fit=crop&q=80&w=800'] },
-    { email: 'lourdes@demo.com', name: 'Marmitas da Vó Lourdes', cat: 'Marmitas e refeições', nb: 'Alvorada', plan: 'free', headline: 'Comida caseira entregue no seu trabalho',
+    { email: 'lourdes@demo.com', name: 'Marmitas da Vó Lourdes', cat: 'Marmitas e refeições', city: 'Guararapes', plan: 'free', headline: 'Comida caseira entregue no seu trabalho',
       bio: 'Comida caseira com gostinho de infância. Marmitas saudáveis, fit e tradicionais. Entregamos no seu trabalho ou residência.',
       avatar: 'https://i.pravatar.cc/300?img=9', cover: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&q=80&w=1400',
       services: [['Marmita tradicional média', 1800, 'fixed'], ['Marmita fit pequena', 1600, 'fixed'], ['Pacote mensal (20 dias)', 32000, 'fixed']],
@@ -111,7 +153,7 @@ if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'"))
       bio: 'Cortes modernos, mechas, luzes e tratamentos capilares como progressivas e botox. Transforme seu visual com quem entende.',
       avatar: 'https://i.pravatar.cc/300?img=42', cover: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&q=80&w=1400',
       services: [['Corte feminino', 6000, 'fixed', 60], ['Mechas / luzes', 25000, 'from', 240], ['Escova progressiva', 18000, 'from', 180]], gallery: [] },
-    { email: 'festas@demo.com', name: 'Festas Encantadas Decor', cat: 'Decoração de festas', nb: 'Umuarama', plan: 'premium', headline: 'Cenários mágicos para festas e eventos',
+    { email: 'festas@demo.com', name: 'Festas Encantadas Decor', cat: 'Decoração de festas', nb: 'Umuarama', serves: ['Birigui', 'Guararapes', 'Coroados', 'Glicério', 'Bilac', 'Penápolis', 'Santo Antônio do Aracanguá'], plan: 'premium', headline: 'Cenários mágicos para festas e eventos',
       bio: 'Decoração para festas infantis, casamentos, 15 anos e formaturas. Criamos cenários mágicos para o seu evento inesquecível.',
       avatar: 'https://i.pravatar.cc/300?img=33', cover: 'https://images.unsplash.com/photo-1530103862676-de8892bf3cb4?auto=format&fit=crop&q=80&w=1400',
       services: [['Decoração infantil completa', 80000, 'from'], ['Arranjo de balões desconstruído', 15000, 'fixed'], ['Pegue e monte', 25000, 'fixed']],
@@ -120,6 +162,10 @@ if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'"))
       bio: 'Serviço de passar roupa com agilidade e qualidade. Cuido das suas roupas com muito zelo. Trabalho por diária ou por cesto.',
       avatar: 'https://i.pravatar.cc/300?img=44', cover: '',
       services: [['Diária de 8 horas', 15000, 'fixed'], ['Cesto de roupa misto', 4000, 'fixed'], ['Peças sociais finas (kit)', 3000, 'fixed']], gallery: [] },
+    { email: 'pedro@demo.com', name: 'Pedro Pinturas', cat: 'Pintores', city: 'Birigui', plan: 'free', atHome: 1, headline: 'Pintura residencial e comercial com acabamento fino',
+      bio: 'Pintura interna e externa, textura, grafiato e massa corrida. Orçamento sem compromisso e obra entregue limpa.',
+      avatar: 'https://i.pravatar.cc/300?img=12', cover: '',
+      services: [['Pintura de cômodo (até 12 m²)', 45000, 'from'], ['Textura / grafiato (m²)', 3500, 'fixed'], ['Visita para orçamento', 0, 'quote']], gallery: [] },
   ];
 
   const comments = [
@@ -136,7 +182,7 @@ if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'"))
       const userId = uid();
       const profId = uid();
       insert('users', { id: userId, name: p.name, email: p.email, password_hash: demoPass, role: 'professional', phone: `18997000${100 + i}`, avatar_url: p.avatar });
-      const n = nb(p.nb);
+      const n = p.nb ? nb(p.nb) : { id: null, city_id: cityId(p.city) };
       insert('professionals', {
         id: profId, user_id: userId, slug: slugify(p.name), display_name: p.name, headline: p.headline, bio: p.bio, category_id: cat(p.cat),
         neighborhood_id: n.id, city_id: n.city_id, whatsapp: `18997000${100 + i}`, instagram: slugify(p.name).replace(/-/g, ''),
@@ -148,6 +194,7 @@ if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'"))
       p.services.forEach(([name, price, type, dur], s) =>
         insert('services', { id: uid(), professional_id: profId, name, price_cents: price, price_type: type, duration_min: dur ?? null, sort: s }));
       p.gallery.forEach((url, g) => insert('gallery', { id: uid(), professional_id: profId, url, sort: g }));
+      for (const c of p.serves || []) q.run('INSERT INTO professional_cities (professional_id, city_id) VALUES (?, ?)', profId, cityId(c));
 
       if (p.plan !== 'free') {
         const plan = q.get('SELECT * FROM plans WHERE code = ?', p.plan);
@@ -203,10 +250,21 @@ if (withDemo && !q.get("SELECT 1 AS x FROM users WHERE email = 'ana@demo.com'"))
     insert('professionals', { id: uid(), user_id: pendingUser, slug: 'rafael-eletricista', display_name: 'Rafael Eletricista', headline: 'Instalações e reparos elétricos',
       bio: 'Eletricista com 10 anos de experiência em instalações residenciais e comerciais.', category_id: cat('Eletricistas'), neighborhood_id: n.id, city_id: n.city_id,
       whatsapp: '18997009999', status: 'pending', attends_at_home: 1 });
+
+    // Gestor regional (enxerga só a região de Araçatuba no admin)
+    const regionalId = uid();
+    insert('users', { id: regionalId, name: 'Gestora Regional Araçatuba', email: 'regional@demo.com', password_hash: demoPass, role: 'regional' });
+    q.run('INSERT INTO user_regions (user_id, region_id) VALUES (?, ?)', regionalId, region.id);
+    q.run("UPDATE users SET region_id = ? WHERE region_id IS NULL AND role IN ('client','professional')", region.id);
+
+    // Interessados em regiões que ainda vão abrir
+    const campinas = q.get("SELECT id FROM regions WHERE slug = 'campinas'").id;
+    [['Lucas Andrade', 'professional', 'Valinhos', 'Eletricistas'], ['Renata Souza', 'professional', 'Campinas', 'Manicures e pedicures'], ['Tiago Melo', 'client', 'Sumaré', null]]
+      .forEach(([name, type, city, category], k) => insert('waitlist', { region_id: campinas, type, name, email: `interessado${k}@demo.com`, city, category }));
   });
 
   console.log('Dados de demonstração criados. Senha de todas as contas demo: Demo@2026');
   console.log('  Profissional (plano Pro): ana@demo.com | Premium: beatriz@demo.com | Grátis: joao@demo.com');
-  console.log('  Cliente: cliente@demo.com | Admin: admin@demo.com');
+  console.log('  Cliente: cliente@demo.com | Admin: admin@demo.com | Gestor regional: regional@demo.com');
 }
 console.log('Seed concluído.');

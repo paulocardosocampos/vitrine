@@ -6,11 +6,12 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('client','professional','admin','master')),
+  role TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('client','professional','regional','admin','master')),
   phone TEXT,
   avatar_url TEXT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
   marketing_opt_in INTEGER NOT NULL DEFAULT 0,
+  region_id INTEGER,                         -- região (domínio) onde a conta foi criada
   last_login_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -32,13 +33,58 @@ CREATE TABLE IF NOT EXISTS categories (
   sort INTEGER NOT NULL DEFAULT 0
 );
 
+-- Região = área de mercado atendida por um domínio (ex.: Araçatuba + Birigui + Guararapes…).
+CREATE TABLE IF NOT EXISTS regions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL UNIQUE,                 -- "aracatuba" (também usado em aracatuba.localhost no dev)
+  name TEXT NOT NULL,                        -- "Araçatuba e região"
+  short_name TEXT NOT NULL,                  -- "Araçatuba" (marca: Vitrine Araçatuba)
+  state TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'soon' CHECK (status IN ('active','soon','hidden')),
+  lat REAL, lng REAL,
+  zoom INTEGER NOT NULL DEFAULT 11,
+  primary_domain TEXT,
+  seo_title TEXT,
+  seo_description TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS region_domains (
+  domain TEXT PRIMARY KEY COLLATE NOCASE,    -- "vitrinearacatuba.com.br", "www.vitrinearacatuba.com.br"
+  region_id INTEGER NOT NULL REFERENCES regions(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS cities (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  region_id INTEGER REFERENCES regions(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   state TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   lat REAL, lng REAL,
+  is_hub INTEGER NOT NULL DEFAULT 0,         -- cidade-sede da região
   active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_cities_region ON cities(region_id);
+
+-- Gestores regionais (papel "regional"): administram apenas as regiões atribuídas.
+CREATE TABLE IF NOT EXISTS user_regions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  region_id INTEGER NOT NULL REFERENCES regions(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, region_id)
+);
+
+-- Lista de espera das regiões que ainda não abriram.
+CREATE TABLE IF NOT EXISTS waitlist (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  region_id INTEGER NOT NULL REFERENCES regions(id) ON DELETE CASCADE,
+  type TEXT NOT NULL CHECK (type IN ('professional','client')),
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT,
+  city TEXT,
+  category TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (region_id, email)
 );
 
 CREATE TABLE IF NOT EXISTS neighborhoods (
@@ -94,6 +140,15 @@ CREATE TABLE IF NOT EXISTS professionals (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_prof_search ON professionals(status, category_id, neighborhood_id);
+CREATE INDEX IF NOT EXISTS idx_prof_city ON professionals(city_id, status);
+
+-- Área de atendimento: outras cidades (além da cidade-base) onde o profissional atende.
+CREATE TABLE IF NOT EXISTS professional_cities (
+  professional_id TEXT NOT NULL REFERENCES professionals(id) ON DELETE CASCADE,
+  city_id INTEGER NOT NULL REFERENCES cities(id) ON DELETE CASCADE,
+  PRIMARY KEY (professional_id, city_id)
+);
+CREATE INDEX IF NOT EXISTS idx_prof_cities_city ON professional_cities(city_id);
 
 CREATE TABLE IF NOT EXISTS services (
   id TEXT PRIMARY KEY,

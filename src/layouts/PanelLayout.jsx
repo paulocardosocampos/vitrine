@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, UserCircle, ListChecks, Images, Inbox, CalendarDays, Users, ReceiptText, Link2, Star, CreditCard,
-  Menu, LogOut, ExternalLink, Lock, ShieldCheck, Store, Tags, Layers, Wallet, MessageSquareWarning, ScrollText, Settings, Heart, ClipboardList, Sparkles,
+  Menu, LogOut, ExternalLink, Lock, ShieldCheck, Store, Tags, Layers, Wallet, MessageSquareWarning, ScrollText, Settings, Heart, ClipboardList, Sparkles, MapPinned, Hourglass,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
@@ -30,16 +30,18 @@ const PRO_NAV = [
 const ADMIN_NAV = [
   { section: 'Negócio' },
   { to: '/admin', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  { to: '/admin/financeiro', icon: Wallet, label: 'Financeiro' },
+  { to: '/admin/financeiro', icon: Wallet, label: 'Financeiro', staff: true },
   { section: 'Marketplace' },
   { to: '/admin/profissionais', icon: Store, label: 'Profissionais', badge: 'pending' },
-  { to: '/admin/usuarios', icon: Users, label: 'Usuários' },
+  { to: '/admin/usuarios', icon: Users, label: 'Usuários', staff: true },
   { to: '/admin/avaliacoes', icon: MessageSquareWarning, label: 'Moderação' },
-  { to: '/admin/catalogo', icon: Tags, label: 'Categorias e bairros' },
-  { section: 'Plataforma' },
+  { to: '/admin/regioes', icon: MapPinned, label: 'Regiões e cidades' },
+  { to: '/admin/lista-de-espera', icon: Hourglass, label: 'Lista de espera' },
+  { to: '/admin/catalogo', icon: Tags, label: 'Categorias', staff: true },
+  { section: 'Plataforma', staff: true },
   { to: '/admin/planos', icon: Layers, label: 'Planos', master: true },
   { to: '/admin/configuracoes', icon: Settings, label: 'Configurações', master: true },
-  { to: '/admin/auditoria', icon: ScrollText, label: 'Auditoria' },
+  { to: '/admin/auditoria', icon: ScrollText, label: 'Auditoria', staff: true },
 ];
 
 const CLIENT_NAV = [
@@ -62,8 +64,8 @@ export default function PanelLayout({ area }) {
     if (area === 'admin') api.get('/admin/metrics').then((m) => setBadges({ pending: m.users.pendingApproval })).catch(() => {});
   }, [area, loc.pathname]);
 
-  const nav = area === 'pro' ? PRO_NAV : area === 'admin' ? ADMIN_NAV.filter((i) => !i.master || user.role === 'master') : CLIENT_NAV;
-  const title = area === 'pro' ? 'Painel do profissional' : area === 'admin' ? (user.role === 'master' ? 'Administração · Master' : 'Administração') : 'Minha conta';
+  const nav = area === 'pro' ? PRO_NAV : area === 'admin' ? ADMIN_NAV.filter((i) => (!i.master || user.role === 'master') && (!i.staff || user.role !== 'regional')) : CLIENT_NAV;
+  const title = area === 'pro' ? 'Painel do profissional' : area === 'admin' ? (user.role === 'master' ? 'Administração · Master' : user.role === 'regional' ? 'Gestão regional' : 'Administração') : 'Minha conta';
 
   return (
     <div className="panel">
@@ -96,7 +98,7 @@ export default function PanelLayout({ area }) {
               <Link to={`/p/${professional.slug}`} target="_blank" className="btn btn-outline btn-sm"><ExternalLink size={14} /> Ver minha vitrine</Link>
             )}
             {area !== 'pro' && <Link to="/" className="btn btn-ghost btn-sm">Ir para o site</Link>}
-            {(user.role === 'admin' || user.role === 'master') && area !== 'admin' && <Link to="/admin" className="btn btn-ghost btn-sm"><ShieldCheck size={14} /> Admin</Link>}
+            {['admin', 'master', 'regional'].includes(user.role) && area !== 'admin' && <Link to="/admin" className="btn btn-ghost btn-sm"><ShieldCheck size={14} /> Admin</Link>}
             <Avatar src={user.avatar_url} name={user.name} size={34} />
           </div>
         </header>

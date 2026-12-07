@@ -45,7 +45,15 @@ export function entitlements(professionalId) {
     }
   }
   const plan = sub ? getPlan(sub.plan_id) : getPlan('free');
+  trimServiceCities(professionalId, plan.features.maxServiceCities);
   return { plan, subscription: sub || null, features: plan.features };
+}
+
+/** Ao rebaixar de plano, a área de atendimento extra é reduzida ao novo limite (a cidade-base sempre fica). */
+function trimServiceCities(professionalId, maxCities = 1) {
+  const allowed = Math.max(0, (maxCities || 1) - 1);
+  const rows = q.all('SELECT rowid AS rid FROM professional_cities WHERE professional_id = ? ORDER BY rowid', professionalId);
+  for (const r of rows.slice(allowed)) q.run('DELETE FROM professional_cities WHERE rowid = ?', r.rid);
 }
 
 export function requireFeature(professionalId, feature) {
@@ -54,7 +62,7 @@ export function requireFeature(professionalId, feature) {
 }
 
 // ----------------- Checkout de assinatura -----------------
-export async function startCheckout({ professional, user, planCode, cycle }) {
+export async function startCheckout({ professional, user, planCode, cycle, origin = config.appUrl }) {
   const plan = getPlan(planCode);
   if (!plan || !plan.active || plan.code === 'free') fail(400, 'Plano inválido.');
   const amount = cycle === 'yearly' ? plan.price_yearly_cents : plan.price_monthly_cents;
@@ -73,7 +81,7 @@ export async function startCheckout({ professional, user, planCode, cycle }) {
       reason: `${config.appName} — Plano ${plan.name} (${cycle === 'yearly' ? 'anual' : 'mensal'})`,
       external_reference: id,
       payer_email: user.email,
-      back_url: `${config.appUrl}/painel/assinatura?retorno=1`,
+      back_url: `${origin}/painel/assinatura?retorno=1`,
       auto_recurring: {
         frequency: cycle === 'yearly' ? 12 : 1,
         frequency_type: 'months',
@@ -146,13 +154,13 @@ async function mpFetch(path, { method = 'GET', body, token = config.mpAccessToke
 }
 
 /** Cria um checkout avulso (link de pagamento) com o token do próprio profissional. */
-export async function mpPreference({ token, title, amountCents, externalRef }) {
+export async function mpPreference({ token, title, amountCents, externalRef, origin = config.appUrl }) {
   const r = await mpFetch('/checkout/preferences', {
     method: 'POST', token,
     body: {
       items: [{ title, quantity: 1, unit_price: amountCents / 100, currency_id: 'BRL' }],
       external_reference: externalRef,
-      back_urls: { success: `${config.appUrl}/pagar/${externalRef}` },
+      back_urls: { success: `${origin}/pagar/${externalRef}` },
     },
   });
   return r.init_point;

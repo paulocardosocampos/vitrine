@@ -48,6 +48,8 @@ const adm = () => import('./pages/admin/Admin');
 const A = (name) => lazy(() => adm().then((m) => ({ default: m[name] })));
 const AdminDashboard = A('AdminDashboard');
 const AdminProfessionals = A('AdminProfessionals');
+const AdminRegions = A('AdminRegions');
+const AdminWaitlist = A('AdminWaitlist');
 const AdminUsers = A('AdminUsers');
 const AdminReviews = A('AdminReviews');
 const AdminCatalog = A('AdminCatalog');
@@ -102,16 +104,18 @@ export default function App() {
                 <Route path="assinatura/simulada/:id" element={<SimulatedCheckout />} />
               </Route>
 
-              <Route path="/admin" element={<RequireRole roles={['admin', 'master']}><PanelLayout area="admin" /></RequireRole>}>
+              <Route path="/admin" element={<RequireRole roles={['admin', 'master', 'regional']}><PanelLayout area="admin" /></RequireRole>}>
                 <Route index element={<AdminDashboard />} />
-                <Route path="financeiro" element={<AdminFinance />} />
+                <Route path="financeiro" element={<RequireRole roles={['admin', 'master']}><AdminFinance /></RequireRole>} />
                 <Route path="profissionais" element={<AdminProfessionals />} />
-                <Route path="usuarios" element={<AdminUsers />} />
+                <Route path="usuarios" element={<RequireRole roles={['admin', 'master']}><AdminUsers /></RequireRole>} />
                 <Route path="avaliacoes" element={<AdminReviews />} />
-                <Route path="catalogo" element={<AdminCatalog />} />
+                <Route path="catalogo" element={<RequireRole roles={['admin', 'master']}><AdminCatalog /></RequireRole>} />
+                <Route path="regioes" element={<AdminRegions />} />
+                <Route path="lista-de-espera" element={<AdminWaitlist />} />
                 <Route path="planos" element={<RequireRole roles={['master']}><AdminPlans /></RequireRole>} />
                 <Route path="configuracoes" element={<RequireRole roles={['master']}><AdminSettings /></RequireRole>} />
-                <Route path="auditoria" element={<AdminAudit />} />
+                <Route path="auditoria" element={<RequireRole roles={['admin', 'master']}><AdminAudit /></RequireRole>} />
               </Route>
             </Routes>
           </Suspense>

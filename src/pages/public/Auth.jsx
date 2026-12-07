@@ -73,17 +73,18 @@ export function Register() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [type, setType] = useState(params.get('tipo') === 'profissional' ? 'professional' : 'client');
-  const [f, setF] = useState({ name: '', displayName: '', email: '', password: '', phone: '', categoryId: '', neighborhoodId: '', acceptTerms: false, marketingOptIn: false });
+  const [f, setF] = useState({ name: '', displayName: '', email: '', password: '', phone: '', categoryId: '', cityId: '', neighborhoodId: '', acceptTerms: false, marketingOptIn: false });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const nbs = (meta?.neighborhoods || []).filter((n) => String(n.city_id) === String(f.cityId));
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : k === 'phone' ? maskPhone(e.target.value) : e.target.value });
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErrors({}); setError('');
     try {
-      const payload = { ...f, type, phone: f.phone || undefined, categoryId: f.categoryId || undefined, neighborhoodId: f.neighborhoodId || undefined, displayName: f.displayName || undefined };
+      const payload = { ...f, type, phone: f.phone || undefined, categoryId: f.categoryId || undefined, cityId: f.cityId || undefined, neighborhoodId: f.neighborhoodId || undefined, displayName: f.displayName || undefined };
       await register(payload);
       const plan = params.get('plano');
       navigate(type === 'professional' ? (plan && plan !== 'free' ? '/painel/assinatura?plano=' + plan : '/painel?bemvindo=1') : (params.get('next') || '/buscar'), { replace: true });
@@ -116,10 +117,16 @@ export function Register() {
                   {meta?.categories?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </Field>
-              <Field label="Bairro onde atende *" error={errors.neighborhoodId} className="span-2">
-                <select className="select" value={f.neighborhoodId} onChange={set('neighborhoodId')} required>
+              <Field label="Sua cidade *" error={errors.cityId} hint="Depois você pode escolher outras cidades da região que atende.">
+                <select className="select" value={f.cityId} onChange={(e) => setF({ ...f, cityId: e.target.value, neighborhoodId: '' })} required>
                   <option value="">Selecione…</option>
-                  {meta?.neighborhoods?.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+                  {meta?.cities?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Bairro" error={errors.neighborhoodId}>
+                <select className="select" value={f.neighborhoodId} onChange={set('neighborhoodId')} disabled={!nbs.length}>
+                  <option value="">{nbs.length ? 'Selecione (opcional)…' : 'Não se aplica'}</option>
+                  {nbs.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
                 </select>
               </Field>
             </>

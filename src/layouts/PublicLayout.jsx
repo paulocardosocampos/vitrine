@@ -4,6 +4,7 @@ import { Store, Menu, X, LayoutDashboard, Heart, LogOut, ShieldCheck, User, Mess
 import { useAuth, useMeta, homeFor } from '../lib/auth';
 import { Avatar } from '../components/ui';
 import { whatsappLink } from '../lib/format';
+import { RegionBanner, RegionLinks, ComingSoon } from '../components/Region';
 import './layout.css';
 
 export function Brand({ light }) {
@@ -27,7 +28,7 @@ function UserMenu() {
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, []);
-  const isStaff = user.role === 'admin' || user.role === 'master';
+  const isStaff = ['admin', 'master', 'regional'].includes(user.role);
   return (
     <div style={{ position: 'relative' }} ref={ref}>
       <button className="nav-user" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -67,7 +68,7 @@ export function Navbar() {
           <div className="nav-actions">
             {user ? (
               <>
-                {user.role !== 'client' && <Link to={homeFor(user)} className="btn btn-outline btn-sm hide-sm">{user.role === 'professional' ? 'Meu painel' : 'Admin'}</Link>}
+                {user.role !== 'client' && <Link to={homeFor(user)} className="btn btn-outline btn-sm hide-sm">{user.role === 'professional' ? 'Meu painel' : user.role === 'regional' ? 'Gestão' : 'Admin'}</Link>}
                 <UserMenu />
               </>
             ) : (
@@ -101,7 +102,7 @@ export function Footer() {
           <div>
             <Brand light />
             <p className="small mt-2" style={{ maxWidth: 320, color: '#94a3b8' }}>
-              O jeito mais fácil de encontrar profissionais de confiança na sua cidade — e a plataforma completa para quem presta serviços crescer.
+              O jeito mais fácil de encontrar profissionais de confiança em {meta?.region?.name || 'sua cidade'} — e a plataforma completa para quem presta serviços crescer.
             </p>
           </div>
           <div>
@@ -123,6 +124,7 @@ export function Footer() {
             {meta?.supportWhatsapp && <a href={whatsappLink(meta.supportWhatsapp, 'Olá! Preciso de ajuda.')} target="_blank" rel="noreferrer">Suporte</a>}
           </div>
         </div>
+        <RegionLinks />
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} {meta?.appName || 'Vitrine'}. Todos os direitos reservados.</span>
           <span>Feito para fortalecer o comércio local.</span>
@@ -144,14 +146,19 @@ function CookieBanner() {
   );
 }
 
+// Em regiões "em breve" só estas páginas funcionam; o resto mostra a lista de espera.
+const SOON_ALLOWED = ['/entrar', '/esqueci-senha', '/redefinir-senha', '/termos', '/privacidade', '/pagar/'];
+
 export default function PublicLayout() {
   const meta = useMeta();
   const loc = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+  const soon = meta?.region?.status === 'soon' && !SOON_ALLOWED.some((p) => loc.pathname.startsWith(p));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      <RegionBanner />
       <Navbar />
-      <main style={{ flex: 1 }}><Outlet /></main>
+      <main style={{ flex: 1 }}>{!meta ? <div className="page-loading"><div className="spinner" /></div> : soon ? <ComingSoon /> : <Outlet />}</main>
       <Footer />
       <CookieBanner />
       {meta?.supportWhatsapp && !loc.pathname.startsWith('/p/') && (

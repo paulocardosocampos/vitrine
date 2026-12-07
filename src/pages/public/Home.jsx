@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, MapPin, ShieldCheck, MessageCircle, Star, CalendarDays, Users, ReceiptText, QrCode, ArrowRight, CheckCircle2, BadgeCheck } from 'lucide-react';
+import { Search, MapPin, LocateFixed, ShieldCheck, MessageCircle, Star, CalendarDays, Users, ReceiptText, QrCode, ArrowRight, CheckCircle2, BadgeCheck } from 'lucide-react';
 import { useMeta } from '../../lib/auth';
 import { api } from '../../lib/api';
 import { DynIcon, useFetch } from '../../components/ui';
@@ -12,25 +12,26 @@ export default function Home() {
   const meta = useMeta();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
-  const [nb, setNb] = useState('');
+  const [city, setCity] = useState('');
   const featured = useFetch(() => api.get('/professionals?limit=8&sort=relevance'), []);
 
   const submit = (e) => {
     e.preventDefault();
     const p = new URLSearchParams();
     if (q) p.set('q', q);
-    if (nb) p.set('bairro', nb);
+    if (city) p.set('cidade', city);
     navigate(`/buscar?${p}`);
   };
 
-  const city = meta?.cities?.[0]?.name || 'sua cidade';
+  const regionName = meta?.region?.name || 'sua cidade';
+  const cities = meta?.cities || [];
   const cats = (meta?.categories || []).slice(0, 12);
 
   return (
     <>
       <section className="hero">
         <div className="container hero-inner">
-          <span className="hero-eyebrow"><BadgeCheck size={16} /> Profissionais avaliados de {city}</span>
+          <span className="hero-eyebrow"><BadgeCheck size={16} /> Profissionais avaliados em {regionName}</span>
           <h1>Encontre o profissional certo, <span>perto de você.</span></h1>
           <p className="hero-sub">Manicures, eletricistas, confeiteiras, diaristas e muito mais. Compare avaliações, veja fotos dos trabalhos e peça orçamento grátis em minutos.</p>
           <form className="hero-search" onSubmit={submit}>
@@ -40,14 +41,15 @@ export default function Home() {
             </label>
             <label className="hs-field hs-nb">
               <MapPin size={20} />
-              <select value={nb} onChange={(e) => setNb(e.target.value)} aria-label="Bairro">
-                <option value="">Todos os bairros</option>
-                {meta?.neighborhoods?.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+              <select value={city} onChange={(e) => setCity(e.target.value)} aria-label="Cidade">
+                <option value="">{cities.length > 1 ? 'Toda a região' : 'Todos os bairros'}</option>
+                {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </label>
             <button className="btn btn-primary btn-lg">Buscar</button>
           </form>
           <div className="hero-popular">
+            <Link to="/buscar?perto=1" className="hero-near"><LocateFixed size={14} /> Perto de mim</Link>
             <span>Populares:</span>
             {cats.slice(0, 5).map((c) => <Link key={c.id} to={`/buscar?categoria=${c.slug}`}>{c.name}</Link>)}
           </div>
@@ -64,7 +66,7 @@ export default function Home() {
       <section className="section">
         <div className="container">
           <div className="section-head">
-            <div><h2>Explore por categoria</h2><p>Os serviços mais procurados em {city}</p></div>
+            <div><h2>Explore por categoria</h2><p>Os serviços mais procurados em {regionName}</p></div>
             <Link to="/buscar" className="btn btn-outline btn-sm">Ver todos <ArrowRight size={16} /></Link>
           </div>
           <div className="cat-grid">
@@ -78,6 +80,19 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {cities.length > 1 && (
+        <section className="section section-tight">
+          <div className="container">
+            <div className="section-head"><div><h2>Atendemos toda a região</h2><p>Profissionais que atendem na sua cidade — inclusive quem vem da cidade vizinha</p></div></div>
+            <div className="city-chips">
+              {cities.map((c) => (
+                <Link key={c.id} to={`/buscar?cidade=${c.id}`} className="chip"><MapPin size={14} /> {c.name}</Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="section section-alt">
         <div className="container">
@@ -98,9 +113,9 @@ export default function Home() {
           <div className="section-head center-head"><div><h2>Como funciona</h2><p>Simples, rápido e sem custo para você</p></div></div>
           <div className="steps">
             {[
-              [Search, 'Busque', 'Filtre por serviço, bairro e avaliação. Veja fotos reais e a tabela de preços.'],
+              [Search, 'Busque', 'Filtre por serviço, cidade, bairro e avaliação. Veja fotos reais e a tabela de preços.'],
               [MessageCircle, 'Peça orçamento', 'Envie seu pedido pelo site ou fale direto no WhatsApp do profissional.'],
-              [Star, 'Avalie', 'Depois do serviço, deixe sua avaliação e ajude outras pessoas da cidade.'],
+              [Star, 'Avalie', 'Depois do serviço, deixe sua avaliação e ajude outras pessoas da região.'],
             ].map(([I, t, d], i) => (
               <div key={t} className="step">
                 <span className="step-n">{i + 1}</span>

@@ -10,7 +10,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 mkdirSync(dirname(config.dbPath), { recursive: true });
 export const db = new DatabaseSync(config.dbPath);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+// Versão do esquema. Ao mudar a estrutura de forma incompatível, incremente e adicione a migração abaixo.
+const SCHEMA_VERSION = 2;
+const hasUsers = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").get();
+const current = db.prepare('PRAGMA user_version').get().user_version;
+if (hasUsers && current < SCHEMA_VERSION) {
+  const hasRegionCol = db.prepare("SELECT 1 FROM pragma_table_info('cities') WHERE name='region_id'").get();
+  if (!hasRegionCol) {
+    throw new Error('Banco de dados no formato antigo (antes das multi-regiões). Em desenvolvimento rode: npm run db:reset');
+  }
+}
 db.exec(readFileSync(join(here, 'schema.sql'), 'utf8'));
+db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 
 const cache = new Map();
 function stmt(sql) {

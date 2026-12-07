@@ -5,9 +5,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import { q, insert, update, uid, tx, audit, uniqueSlug, getSetting } from '../db.js';
 import { h, fail, startSession, endSession, requireAuth } from '../http.js';
-import { config } from '../config.js';
 import { entitlements } from '../billing.js';
 import { sendMail } from '../mailer.js';
+import { requestOrigin } from '../region.js';
 
 const r = Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Muitas tentativas. Aguarde alguns minutos.' } });
@@ -26,6 +26,7 @@ const registerSchema = z.object({
   // somente profissional
   displayName: z.string().trim().min(2).max(80).optional(),
   categoryId: z.coerce.number().int().optional(),
+  cityId: z.coerce.number().int().optional(),
   neighborhoodId: z.coerce.number().int().optional(),
 });
 
@@ -38,7 +39,10 @@ export function meResponse(userId) {
     const e = entitlements(prof.id);
     plan = { code: e.plan.code, name: e.plan.name, features: e.features, status: e.subscription?.status || 'free', periodEnd: e.subscription?.current_period_end || null };
   }
-  return { user, professional: prof || null, plan };
+  const managedRegions = user.role === 'regional'
+    ? q.all('SELECT rg.id, rg.short_name FROM user_regions ur JOIN regions rg ON rg.id = ur.region_id WHERE ur.user_id = ? ORDER BY rg.short_name', user.id)
+    : null;
+  return { user, professional: prof || null, plan, managedRegions };
 }
 
 r.post('/register', limiter, h((req, res) => {
@@ -47,22 +51,25 @@ r.post('/register', limiter, h((req, res) => {
   if (d.type === 'professional') {
     if (!d.phone) fail(400, 'Dados inválidos', { fields: { phone: 'WhatsApp obrigatório' } });
     if (!d.categoryId) fail(400, 'Dados inválidos', { fields: { categoryId: 'Selecione uma categoria' } });
-    if (!d.neighborhoodId) fail(400, 'Dados inválidos', { fields: { neighborhoodId: 'Selecione o bairro' } });
+    if (!d.cityId) fail(400, 'Dados inválidos', { fields: { cityId: 'Selecione sua cidade' } });
   }
   const userId = uid();
   tx(() => {
     insert('users', {
       id: userId, name: d.name, email: d.email, password_hash: bcrypt.hashSync(d.password, 11),
-      role: d.type === 'professional' ? 'professional' : 'client', phone: d.phone, marketing_opt_in: !!d.marketingOptIn,
+      role: d.type === 'professional' ? 'professional' : 'client', phone: d.phone, marketing_opt_in: !!d.marketingOptIn, region_id: req.region.id,
     });
     if (d.type === 'professional') {
-      const nb = q.get('SELECT id, city_id FROM neighborhoods WHERE id = ?', d.neighborhoodId);
-      if (!nb) fail(400, 'Bairro inválido.');
+      // a cidade-base precisa pertencer à região do domínio acessado; bairro é opcional
+      const city = q.get('SELECT id FROM cities WHERE id = ? AND region_id = ? AND active = 1', d.cityId, req.region.id);
+      if (!city) fail(400, 'Dados inválidos', { fields: { cityId: 'Cidade inválida para esta região' } });
+      const nb = d.neighborhoodId ? q.get('SELECT id FROM neighborhoods WHERE id = ? AND city_id = ?', d.neighborhoodId, city.id) : null;
+      if (d.neighborhoodId && !nb) fail(400, 'Dados inválidos', { fields: { neighborhoodId: 'Bairro inválido' } });
       if (!q.get('SELECT 1 AS x FROM categories WHERE id = ? AND active = 1', d.categoryId)) fail(400, 'Categoria inválida.');
       const displayName = d.displayName || d.name;
       insert('professionals', {
         id: uid(), user_id: userId, slug: uniqueSlug('professionals', displayName), display_name: displayName,
-        category_id: d.categoryId, neighborhood_id: nb.id, city_id: nb.city_id, whatsapp: d.phone,
+        category_id: d.categoryId, neighborhood_id: nb?.id ?? null, city_id: city.id, whatsapp: d.phone,
         status: getSetting('require_approval', true) ? 'pending' : 'active',
       });
     }
@@ -70,7 +77,7 @@ r.post('/register', limiter, h((req, res) => {
   const user = q.get('SELECT * FROM users WHERE id = ?', userId);
   audit(user, 'user.register', 'user', userId, { type: d.type });
   startSession(res, user);
-  sendMail(d.email, `Bem-vindo(a) ao ${config.appName}`, `Olá ${d.name}, sua conta foi criada com sucesso.`);
+  sendMail(d.email, `Bem-vindo(a) à Vitrine ${req.region.short_name}`, `Olá ${d.name}, sua conta foi criada com sucesso.`);
   res.status(201).json(meResponse(userId));
 }));
 
@@ -109,7 +116,7 @@ r.post('/forgot-password', limiter, h((req, res) => {
     const token = randomBytes(32).toString('hex');
     q.run('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?,?,?)',
       createHash('sha256').update(token).digest('hex'), user.id, new Date(Date.now() + 3600e3).toISOString());
-    sendMail(email, 'Redefinição de senha', `Olá ${user.name}, para criar uma nova senha acesse: ${config.appUrl}/redefinir-senha?token=${token} (válido por 1 hora).`);
+    sendMail(email, 'Redefinição de senha', `Olá ${user.name}, para criar uma nova senha acesse: ${requestOrigin(req)}/redefinir-senha?token=${token} (válido por 1 hora).`);
   }
   // Resposta idêntica exista ou não o e-mail (evita enumeração de contas).
   res.json({ ok: true });

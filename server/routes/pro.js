@@ -7,6 +7,7 @@ import { entitlements, requireFeature, startCheckout, activateSubscription, canc
 import { upsertCustomer, recomputeRating } from '../domain.js';
 import { pixPayload } from '../pix.js';
 import { billingMode } from '../config.js';
+import { requestOrigin, citiesOfRegion } from '../region.js';
 
 const r = Router();
 r.use(requireRole('professional'));
@@ -66,7 +67,16 @@ function completeness(p) {
 // ---------------- Perfil ----------------
 r.get('/profile', (req, res) => {
   const { mp_access_token, ...p } = req.prof;
-  res.json({ ...p, has_mp_token: !!mp_access_token, business_hours: p.business_hours ? JSON.parse(p.business_hours) : null });
+  const regionId = q.get('SELECT region_id FROM cities WHERE id = ?', p.city_id)?.region_id;
+  res.json({
+    ...p, has_mp_token: !!mp_access_token, business_hours: p.business_hours ? JSON.parse(p.business_hours) : null,
+    region_id: regionId ?? null,
+    // cidades da região da cidade-base (para escolher a área de atendimento)
+    region_cities: regionId ? citiesOfRegion(regionId) : [],
+    region_neighborhoods: regionId ? q.all('SELECT n.id, n.city_id, n.name FROM neighborhoods n JOIN cities c ON c.id = n.city_id WHERE c.region_id = ? ORDER BY n.name', regionId) : [],
+    service_city_ids: q.all('SELECT city_id FROM professional_cities WHERE professional_id = ? ORDER BY rowid', p.id).map((x) => x.city_id),
+    max_service_cities: entitlements(p.id).features.maxServiceCities || 1,
+  });
 });
 
 r.patch('/profile', h((req, res) => {
@@ -75,7 +85,9 @@ r.patch('/profile', h((req, res) => {
     headline: optStr(120),
     bio: optStr(2000),
     category_id: z.coerce.number().int().optional(),
-    neighborhood_id: z.coerce.number().int().optional(),
+    city_id: z.coerce.number().int().optional(),
+    neighborhood_id: z.coerce.number().int().nullable().optional(),
+    service_city_ids: z.array(z.coerce.number().int()).max(100).optional(),
     whatsapp: z.string().transform((s) => s.replace(/\D/g, '')).pipe(z.string().min(10).max(13)).optional(),
     instagram: optStr(60),
     website: z.string().trim().url('URL inválida').max(200).optional().or(z.literal('')).transform((v) => v || null),
@@ -86,17 +98,42 @@ r.patch('/profile', h((req, res) => {
     attends_at_place: z.boolean().optional(),
     business_hours: z.record(z.string(), z.string().max(40)).optional(),
   }).parse(req.body);
-  const patch = { ...d, updated_at: now() };
+  const { service_city_ids: serviceCityIds, ...fields } = d;
+  const patch = { ...fields, updated_at: now() };
+  const cityId = d.city_id ?? req.prof.city_id;
+  const city = q.get('SELECT id, region_id FROM cities WHERE id = ? AND active = 1', cityId);
+  if (d.city_id && !city?.region_id) fail(400, 'Dados inválidos', { fields: { city_id: 'Cidade inválida' } });
   if (d.neighborhood_id) {
-    const nb = q.get('SELECT id, city_id FROM neighborhoods WHERE id = ?', d.neighborhood_id);
-    if (!nb) fail(400, 'Bairro inválido.');
-    patch.city_id = nb.city_id;
+    const nb = q.get('SELECT id FROM neighborhoods WHERE id = ? AND city_id = ?', d.neighborhood_id, cityId);
+    if (!nb) fail(400, 'Dados inválidos', { fields: { neighborhood_id: 'Bairro não pertence à cidade escolhida' } });
+  } else if (d.city_id && d.city_id !== req.prof.city_id && d.neighborhood_id === undefined) {
+    patch.neighborhood_id = null; // mudou de cidade sem escolher bairro
+  }
+  let areas = null;
+  if (serviceCityIds || (d.city_id && d.city_id !== req.prof.city_id)) {
+    const max = entitlements(req.prof.id).features.maxServiceCities || 1;
+    const wanted = [...new Set(serviceCityIds ?? q.all('SELECT city_id FROM professional_cities WHERE professional_id = ?', req.prof.id).map((x) => x.city_id))]
+      .filter((id) => id !== cityId);
+    if (wanted.length > max - 1) {
+      fail(402, max === 1
+        ? 'No plano Grátis você aparece apenas na sua cidade. Faça upgrade para atender outras cidades da região.'
+        : `Seu plano permite atender até ${max} cidades (incluindo a sua). Faça upgrade para ampliar.`, { upgrade: true });
+    }
+    const valid = wanted.length ? q.all(`SELECT id FROM cities WHERE region_id = ? AND active = 1 AND id IN (${wanted.map(() => '?').join(',')})`, city.region_id, ...wanted) : [];
+    if (valid.length !== wanted.length) fail(400, 'Dados inválidos', { fields: { service_city_ids: 'Só é possível atender cidades da mesma região' } });
+    areas = wanted;
   }
   if (d.display_name && d.display_name !== req.prof.display_name) patch.slug = uniqueSlug('professionals', d.display_name);
   if (d.mp_access_token === '') patch.mp_access_token = null;
   // rejeitado volta para análise quando corrige o perfil
   if (req.prof.status === 'rejected') patch.status = 'pending';
-  update('professionals', req.prof.id, patch);
+  tx(() => {
+    update('professionals', req.prof.id, patch);
+    if (areas) {
+      q.run('DELETE FROM professional_cities WHERE professional_id = ?', req.prof.id);
+      for (const id of areas) q.run('INSERT INTO professional_cities (professional_id, city_id) VALUES (?, ?)', req.prof.id, id);
+    }
+  });
   res.json({ ok: true, slug: patch.slug || req.prof.slug });
 }));
 
@@ -338,7 +375,7 @@ r.post('/payment-links', h(async (req, res) => {
   const id = uid();
   const city = q.get('SELECT name FROM cities WHERE id = ?', req.prof.city_id)?.name;
   const pix = req.prof.pix_key ? pixPayload({ key: req.prof.pix_key, name: req.prof.display_name, city, amountCents: d.amount, txid: id.replace(/-/g, '').slice(0, 25) }) : null;
-  const mpUrl = req.prof.mp_access_token ? await mpPreference({ token: req.prof.mp_access_token, title: d.title, amountCents: d.amount, externalRef: id }).catch(() => null) : null;
+  const mpUrl = req.prof.mp_access_token ? await mpPreference({ token: req.prof.mp_access_token, title: d.title, amountCents: d.amount, externalRef: id, origin: requestOrigin(req) }).catch(() => null) : null;
   insert('payment_links', { id, professional_id: req.prof.id, customer_id: d.customer_id || null, title: d.title, description: d.description, amount_cents: d.amount, pix_payload: pix, mp_url: mpUrl });
   res.status(201).json({ id });
 }));
@@ -380,7 +417,7 @@ r.get('/subscription', (req, res) => {
 });
 r.post('/subscription/checkout', h(async (req, res) => {
   const d = z.object({ plan: z.string(), cycle: z.enum(['monthly', 'yearly']).default('monthly') }).parse(req.body);
-  res.json(await startCheckout({ professional: req.prof, user: req.user, planCode: d.plan, cycle: d.cycle }));
+  res.json(await startCheckout({ professional: req.prof, user: req.user, planCode: d.plan, cycle: d.cycle, origin: requestOrigin(req) }));
 }));
 r.get('/subscription/pending/:id', h((req, res) => {
   const s = q.get("SELECT s.*, p.name AS plan_name FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.id = ? AND s.professional_id = ?", req.params.id, req.prof.id);

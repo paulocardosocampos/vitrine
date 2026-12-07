@@ -12,7 +12,7 @@ export function AuthProvider({ children }) {
   const refresh = useCallback(async () => {
     try {
       const me = await api.get('/auth/me');
-      setSession({ loading: false, user: me.user, professional: me.professional || null, plan: me.plan || null });
+      setSession({ loading: false, user: me.user, professional: me.professional || null, plan: me.plan || null, managedRegions: me.managedRegions || null });
     } catch {
       setSession({ loading: false, user: null, professional: null, plan: null });
     }
@@ -20,7 +20,10 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     refresh();
-    api.get('/meta').then(setMeta).catch(() => setMeta({ categories: [], neighborhoods: [], cities: [], stats: {} }));
+    api.get('/meta').then((m) => {
+      setMeta(m);
+      document.title = `${m.appName} — Profissionais de confiança perto de você`;
+    }).catch(() => setMeta({ appName: 'Vitrine', region: { status: 'active', short_name: '' }, categories: [], neighborhoods: [], cities: [], regions: [], stats: {} }));
   }, [refresh]);
 
   const login = async (email, password) => {
@@ -49,7 +52,7 @@ export const useAuth = () => useContext(AuthCtx);
 export const useMeta = () => useContext(MetaCtx);
 
 export const homeFor = (user) =>
-  !user ? '/' : user.role === 'professional' ? '/painel' : user.role === 'admin' || user.role === 'master' ? '/admin' : '/conta';
+  !user ? '/' : user.role === 'professional' ? '/painel' : ['admin', 'master', 'regional'].includes(user.role) ? '/admin' : '/conta';
 
 /** Protege rotas por papel. */
 export function RequireRole({ roles, children }) {

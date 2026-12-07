@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wallet, TrendingUp, Users, Store, Clock, Inbox, Eye, MessageCircle, CheckCircle2, XCircle, BadgeCheck, Gift, ExternalLink, Search, Plus, Pencil, Flag, Trash2, RotateCcw, FlaskConical, Save } from 'lucide-react';
+import { Wallet, TrendingUp, Users, Store, Clock, Inbox, Eye, MessageCircle, CheckCircle2, XCircle, BadgeCheck, Gift, ExternalLink, Search, Plus, Pencil, Flag, Trash2, RotateCcw, FlaskConical, Save, MapPin, Globe, Download, ListChecks, X } from 'lucide-react';
 import { api, qs } from '../../lib/api';
-import { useAuth, useMeta } from '../../lib/auth';
+import { useAuth } from '../../lib/auth';
 import { money, date, dateTime, phone } from '../../lib/format';
 import { BarChart, CATEGORY_ICONS, DynIcon, Empty, Field, Modal, Spinner, StatTile, Stars, useFetch, useToast } from '../../components/ui';
 import { PageHead } from '../../layouts/PanelLayout';
@@ -10,7 +10,38 @@ import { FEATURE_LABELS } from '../public/ForPros';
 import '../pro/panel.css';
 
 const PROF_STATUS = { pending: ['Aguardando análise', 'badge-warning'], active: ['Ativo', 'badge-success'], suspended: ['Suspenso', 'badge-danger'], rejected: ['Reprovado', 'badge-danger'] };
-const ROLE = { client: 'Cliente', professional: 'Profissional', admin: 'Admin', master: 'Master' };
+const ROLE = { client: 'Cliente', professional: 'Profissional', regional: 'Gestor regional', admin: 'Admin', master: 'Master' };
+const REGION_STATUS = { active: ['No ar', 'badge-success'], soon: ['Em breve', 'badge-warning'], hidden: ['Oculta', ''] };
+
+// ---------- Filtro global de região (persistido entre as telas) ----------
+const REGION_KEY = 'admin_region';
+function useAdminRegion() {
+  const [region, setRegion] = useState(() => localStorage.getItem(REGION_KEY) || '');
+  useEffect(() => {
+    const sync = () => setRegion(localStorage.getItem(REGION_KEY) || '');
+    window.addEventListener('admin-region', sync);
+    return () => window.removeEventListener('admin-region', sync);
+  }, []);
+  return region;
+}
+const setAdminRegion = (v) => { localStorage.setItem(REGION_KEY, v); window.dispatchEvent(new Event('admin-region')); };
+
+function RegionFilter() {
+  const { user } = useAuth();
+  const region = useAdminRegion();
+  const { data } = useFetch(() => api.get('/admin/regions'), []);
+  useEffect(() => { if (data && region && !data.some((r) => String(r.id) === region)) setAdminRegion(''); }, [data, region]);
+  if (!data || data.length < 2) return null;
+  return (
+    <label className="row region-filter" style={{ gap: 6 }}>
+      <MapPin size={16} className="muted" />
+      <select className="select" style={{ height: 38, width: 'auto' }} value={region} onChange={(e) => setAdminRegion(e.target.value)} aria-label="Região">
+        <option value="">{user.role === 'regional' ? 'Minhas regiões' : 'Todas as regiões'}</option>
+        {data.map((r) => <option key={r.id} value={r.id}>{r.short_name}{r.status !== 'active' ? ` (${REGION_STATUS[r.status][0].toLowerCase()})` : ''}</option>)}
+      </select>
+    </label>
+  );
+}
 const SUB = { trialing: ['Teste', 'badge-info'], active: ['Ativa', 'badge-success'], past_due: ['Inadimplente', 'badge-danger'], canceled: ['Cancelada', ''], expired: ['Expirada', ''] };
 
 function SearchBox({ value, onChange, placeholder }) {
@@ -19,11 +50,12 @@ function SearchBox({ value, onChange, placeholder }) {
 
 // ======================= Dashboard =======================
 export function AdminDashboard() {
-  const { data: m, loading } = useFetch(() => api.get('/admin/metrics'), []);
-  if (loading) return <Spinner />;
+  const region = useAdminRegion();
+  const { data: m, loading } = useFetch(() => api.get('/admin/metrics' + qs({ region })), [region]);
+  if (loading || !m) return <Spinner />;
   return (
     <>
-      <PageHead title="Dashboard do negócio" subtitle="Receita recorrente, crescimento e saúde do marketplace" />
+      <PageHead title="Dashboard do negócio" subtitle="Receita recorrente, crescimento e saúde do marketplace"><RegionFilter /></PageHead>
       {m.billingMode === 'simulated' && <div className="alert alert-warning mb-3"><FlaskConical size={18} /> Pagamentos em modo simulado. Os valores refletem assinaturas de demonstração.</div>}
       {m.users.pendingApproval > 0 && <div className="alert alert-info mb-3"><Clock size={18} /><span className="grow"><strong>{m.users.pendingApproval}</strong> profissional(is) aguardando aprovação.</span><Link to="/admin/profissionais?status=pending" className="btn btn-primary btn-sm">Analisar</Link></div>}
       <div className="stats-grid mb-3">
@@ -34,7 +66,7 @@ export function AdminDashboard() {
       </div>
       <div className="stats-grid mb-3">
         <StatTile icon={Store} label="Vitrines ativas" value={m.users.activeProfessionals} sub={`${m.users.professionals} cadastradas`} />
-        <StatTile icon={Users} label="Clientes cadastrados" value={m.users.clients} />
+        <StatTile icon={Users} label="Clientes cadastrados" value={m.users.clients} sub={m.marketplace.waitlist ? `${m.marketplace.waitlist} na lista de espera` : undefined} />
         <StatTile icon={Inbox} label="Pedidos gerados (30d)" value={m.marketplace.leads30} sub="liquidez do marketplace" />
         <StatTile icon={Eye} label="Visitas em perfis (30d)" value={m.marketplace.views30.toLocaleString('pt-BR')} sub={`${m.marketplace.whatsapp30.toLocaleString('pt-BR')} cliques no WhatsApp`} />
       </div>
@@ -53,6 +85,18 @@ export function AdminDashboard() {
           </div>
         </div>
       </div>
+      {m.byRegion?.length > 1 && (
+        <div className="card mt-3">
+          <div className="card-header"><span className="card-title">Regiões</span><Link to="/admin/regioes" className="btn btn-outline btn-sm">Gerenciar</Link></div>
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Região</th><th>Situação</th><th>Vitrines ativas</th><th>Lista de espera</th></tr></thead>
+            <tbody>{m.byRegion.map((r) => (
+              <tr key={r.id}><td><button className="text-primary bold" onClick={() => setAdminRegion(String(r.id))}>{r.name}</button></td>
+                <td><span className={`badge ${REGION_STATUS[r.status][1]}`}>{REGION_STATUS[r.status][0]}</span></td><td>{r.professionals}</td><td>{r.waitlist}</td></tr>
+            ))}</tbody>
+          </table></div>
+        </div>
+      )}
       <div className="card mt-3">
         <div className="card-header"><span className="card-title">Categorias com mais demanda</span></div>
         <div className="table-wrap"><table className="table">
@@ -69,7 +113,9 @@ export function AdminProfessionals() {
   const toast = useToast();
   const [status, setStatus] = useState(new URLSearchParams(location.search).get('status') || '');
   const [search, setSearch] = useState('');
-  const { data, loading, reload } = useFetch(() => api.get('/admin/professionals' + qs({ status, q: search })), [status, search]);
+  const region = useAdminRegion();
+  const { user } = useAuth();
+  const { data, loading, reload } = useFetch(() => api.get('/admin/professionals' + qs({ status, q: search, region })), [status, search, region]);
   const [reject, setReject] = useState(null);
   const [grant, setGrant] = useState(null);
 
@@ -79,7 +125,7 @@ export function AdminProfessionals() {
 
   return (
     <>
-      <PageHead title="Profissionais" subtitle="Aprovação, verificação e gestão das vitrines" />
+      <PageHead title="Profissionais" subtitle="Aprovação, verificação e gestão das vitrines"><RegionFilter /></PageHead>
       <div className="card">
         <div className="card-header">
           <div className="row wrap" style={{ gap: 6 }}>
@@ -89,9 +135,9 @@ export function AdminProfessionals() {
           </div>
           <SearchBox value={search} onChange={setSearch} placeholder="Nome ou e-mail" />
         </div>
-        {loading ? <Spinner /> : !data.length ? <Empty icon={Store} title="Nenhum profissional encontrado" /> : (
+        {loading || !data ? <Spinner /> : !data.length ? <Empty icon={Store} title="Nenhum profissional encontrado" /> : (
           <div className="table-wrap"><table className="table">
-            <thead><tr><th>Profissional</th><th>Categoria / bairro</th><th>Plano</th><th>Pedidos</th><th>Status</th><th>Ações</th></tr></thead>
+            <thead><tr><th>Profissional</th><th>Categoria / local</th><th>Plano</th><th>Pedidos</th><th>Status</th><th>Ações</th></tr></thead>
             <tbody>{data.map((p) => (
               <tr key={p.id}>
                 <td>
@@ -99,7 +145,7 @@ export function AdminProfessionals() {
                   <div className="xs muted">{p.email} · {phone(p.whatsapp)}</div>
                   <div className="xs muted">desde {date(p.created_at)}</div>
                 </td>
-                <td className="small">{p.category}<div className="xs muted">{p.neighborhood}</div></td>
+                <td className="small">{p.category}<div className="xs muted">{[p.neighborhood, p.city].filter(Boolean).join(', ')}{p.region && ` · ${p.region}`}</div></td>
                 <td>{p.plan ? <span className="badge badge-info">{p.plan}</span> : <span className="badge">Grátis</span>}</td>
                 <td>{p.leads}</td>
                 <td><span className={`badge ${PROF_STATUS[p.status][1]}`}>{PROF_STATUS[p.status][0]}</span>{p.rejection_reason && p.status === 'rejected' && <div className="xs muted" style={{ maxWidth: 180 }}>{p.rejection_reason}</div>}</td>
@@ -109,7 +155,7 @@ export function AdminProfessionals() {
                   {p.status === 'pending' && <button className="icon-btn danger" title="Reprovar" onClick={() => setReject(p)}><XCircle size={16} /></button>}
                   {p.status === 'active' && <button className="icon-btn danger" title="Suspender" onClick={() => patch(p.id, { status: 'suspended' }, 'Vitrine suspensa')}><XCircle size={16} /></button>}
                   <button className="icon-btn" title={p.verified ? 'Remover selo' : 'Conceder selo verificado'} onClick={() => patch(p.id, { verified: !p.verified }, p.verified ? 'Selo removido' : 'Selo concedido')}><BadgeCheck size={16} color={p.verified ? '#2557e8' : undefined} /></button>
-                  <button className="icon-btn" title="Conceder plano cortesia" onClick={() => setGrant(p)}><Gift size={16} /></button>
+                  {user.role !== 'regional' && <button className="icon-btn" title="Conceder plano cortesia" onClick={() => setGrant(p)}><Gift size={16} /></button>}
                 </td>
               </tr>
             ))}</tbody>
@@ -160,28 +206,34 @@ export function AdminUsers() {
   const { user: me } = useAuth();
   const [role, setRole] = useState('');
   const [search, setSearch] = useState('');
-  const { data, loading, reload } = useFetch(() => api.get('/admin/users' + qs({ role, q: search })), [role, search]);
-  const patch = async (u, body, msg) => { try { await api.patch(`/admin/users/${u.id}`, body); toast(msg); reload(); } catch (err) { toast(err.message, 'error'); } };
+  const [regional, setRegional] = useState(null);
+  const region = useAdminRegion();
+  const { data, loading, reload } = useFetch(() => api.get('/admin/users' + qs({ role, q: search, region })), [role, search, region]);
+  const patch = async (u, body, msg) => { try { await api.patch(`/admin/users/${u.id}`, body); toast(msg); reload(); return true; } catch (err) { toast(Object.values(err.fields || {})[0] || err.message, 'error'); return false; } };
+  const changeRole = (u, r) => (r === 'regional' ? setRegional({ user: u, regions: [] }) : patch(u, { role: r }, 'Papel atualizado'));
   return (
     <>
-      <PageHead title="Usuários" subtitle={me.role === 'master' ? 'Como master, você pode promover administradores.' : 'Gerencie acessos à plataforma'} />
+      <PageHead title="Usuários" subtitle={me.role === 'master' ? 'Como master, você pode promover administradores e gestores regionais.' : 'Gerencie acessos à plataforma'}><RegionFilter /></PageHead>
       <div className="card">
         <div className="card-header">
-          <div className="row wrap" style={{ gap: 6 }}>{[['', 'Todos'], ['client', 'Clientes'], ['professional', 'Profissionais'], ['admin', 'Admins'], ['master', 'Master']].map(([v, l]) => <button key={v} className={`chip ${role === v ? 'active' : ''}`} onClick={() => setRole(v)}>{l}</button>)}</div>
+          <div className="row wrap" style={{ gap: 6 }}>{[['', 'Todos'], ['client', 'Clientes'], ['professional', 'Profissionais'], ['regional', 'Gestores'], ['admin', 'Admins'], ['master', 'Master']].map(([v, l]) => <button key={v} className={`chip ${role === v ? 'active' : ''}`} onClick={() => setRole(v)}>{l}</button>)}</div>
           <SearchBox value={search} onChange={setSearch} placeholder="Nome ou e-mail" />
         </div>
-        {loading ? <Spinner /> : (
+        {loading || !data ? <Spinner /> : (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Usuário</th><th>Papel</th><th>Cadastro</th><th>Último acesso</th><th>Status</th><th>Ações</th></tr></thead>
             <tbody>{data.map((u) => (
               <tr key={u.id}>
-                <td><strong>{u.name}</strong><div className="xs muted">{u.email}</div></td>
+                <td><strong>{u.name}</strong><div className="xs muted">{u.email}{u.region && ` · ${u.region}`}</div></td>
                 <td>
                   {me.role === 'master' && u.id !== me.id ? (
-                    <select className="select" style={{ height: 34, width: 'auto' }} value={u.role} onChange={(e) => patch(u, { role: e.target.value }, 'Papel atualizado')}>
+                    <select className="select" style={{ height: 34, width: 'auto' }} value={u.role} onChange={(e) => changeRole(u, e.target.value)}>
                       {Object.entries(ROLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                     </select>
                   ) : <span className="badge">{ROLE[u.role]}</span>}
+                  {u.role === 'regional' && (
+                    <div className="xs muted mt-1">{u.managed_regions || 'sem região'}{me.role === 'master' && <> · <button className="text-primary" onClick={() => setRegional({ user: u, regions: [] })}>alterar</button></>}</div>
+                  )}
                 </td>
                 <td className="small muted">{date(u.created_at)}</td>
                 <td className="small muted">{u.last_login_at ? dateTime(u.last_login_at) : '—'}</td>
@@ -194,7 +246,24 @@ export function AdminUsers() {
           </table></div>
         )}
       </div>
+      {regional && <RegionalModal u={regional.user} onClose={() => setRegional(null)} onSave={async (regions) => { if (await patch(regional.user, { role: 'regional', regions }, 'Gestor regional definido')) setRegional(null); }} />}
     </>
+  );
+}
+
+function RegionalModal({ u, onClose, onSave }) {
+  const { data } = useFetch(() => api.get('/admin/regions'), []);
+  const [sel, setSel] = useState([]);
+  const toggle = (id) => setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+  return (
+    <Modal title={`Gestor regional: ${u.name}`} onClose={onClose} footer={<><button className="btn btn-outline" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={!sel.length} onClick={() => onSave(sel)}>Salvar</button></>}>
+      <div className="stack">
+        <p className="small muted">O gestor regional aprova vitrines, modera avaliações, cadastra bairros e acompanha as métricas apenas das regiões escolhidas. Não vê financeiro nem usuários.</p>
+        {!data ? <Spinner /> : <div className="city-checks">{data.map((r) => (
+          <label key={r.id} className={`checkbox city-check ${sel.includes(r.id) ? 'on' : ''}`}><input type="checkbox" checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /> <span>{r.short_name}</span></label>
+        ))}</div>}
+      </div>
+    </Modal>
   );
 }
 
@@ -202,15 +271,16 @@ export function AdminUsers() {
 export function AdminReviews() {
   const toast = useToast();
   const [status, setStatus] = useState('reported');
-  const { data, loading, reload } = useFetch(() => api.get('/admin/reviews' + qs({ status })), [status]);
+  const region = useAdminRegion();
+  const { data, loading, reload } = useFetch(() => api.get('/admin/reviews' + qs({ status, region })), [status, region]);
   const act = async (r, s) => { await api.patch(`/admin/reviews/${r.id}`, { status: s }); toast(s === 'removed' ? 'Avaliação removida' : 'Avaliação mantida'); reload(); };
   return (
     <>
-      <PageHead title="Moderação de avaliações" subtitle="Analise denúncias de profissionais e mantenha o marketplace confiável" />
+      <PageHead title="Moderação de avaliações" subtitle="Analise denúncias de profissionais e mantenha o marketplace confiável"><RegionFilter /></PageHead>
       <div className="card">
         <div className="card-header"><div className="row wrap" style={{ gap: 6 }}>{[['reported', 'Denunciadas'], ['published', 'Publicadas'], ['removed', 'Removidas'], ['', 'Todas']].map(([v, l]) => <button key={v} className={`chip ${status === v ? 'active' : ''}`} onClick={() => setStatus(v)}>{l}</button>)}</div></div>
         <div className="card-body">
-          {loading ? <Spinner /> : !data.length ? <Empty icon={Flag} title="Nada para moderar">Nenhuma avaliação nesta situação.</Empty> : data.map((r) => (
+          {loading || !data ? <Spinner /> : !data.length ? <Empty icon={Flag} title="Nada para moderar">Nenhuma avaliação nesta situação.</Empty> : data.map((r) => (
             <div key={r.id} className="list-row" style={{ alignItems: 'flex-start' }}>
               <div className="grow">
                 <div className="row wrap"><strong>{r.author_name}</strong><Stars value={r.rating} size={13} /><span className="xs muted">para <Link to={`/p/${r.slug}`} className="text-primary">{r.display_name}</Link> · {date(r.created_at)}</span></div>
@@ -232,33 +302,20 @@ export function AdminReviews() {
 // ======================= Catálogo =======================
 export function AdminCatalog() {
   const toast = useToast();
-  const meta = useMeta();
-  const { user } = useAuth();
   const { data, loading, reload } = useFetch(() => api.get('/admin/categories'), []);
   const [edit, setEdit] = useState(null);
-  const [nb, setNb] = useState('');
-  const [city, setCity] = useState({ name: '', state: 'SP' });
-  if (loading) return <Spinner />;
+  if (loading || !data) return <Spinner />;
 
   const saveCat = async () => {
     const body = { name: edit.name, icon: edit.icon || 'briefcase', active: edit.active, sort: Number(edit.sort) || 0 };
     try { edit.id ? await api.put(`/admin/categories/${edit.id}`, body) : await api.post('/admin/categories', body); toast('Categoria salva'); setEdit(null); reload(); } catch (err) { toast(err.message, 'error'); }
   };
-  const addNb = async (e) => {
-    e.preventDefault();
-    try { await api.post('/admin/neighborhoods', { city_id: meta.cities[0].id, name: nb }); toast('Bairro adicionado. Recarregue a página para ver na lista pública.'); setNb(''); } catch (err) { toast(err.message, 'error'); }
-  };
-  const addCity = async (e) => {
-    e.preventDefault();
-    try { await api.post('/admin/cities', city); toast('Cidade adicionada'); setCity({ name: '', state: 'SP' }); } catch (err) { toast(err.message, 'error'); }
-  };
-
   return (
     <>
-      <PageHead title="Categorias e localidades" subtitle="Organize o catálogo do marketplace">
+      <PageHead title="Categorias" subtitle="Categorias valem para todas as regiões. Cidades e bairros ficam em Regiões.">
         <button className="btn btn-primary" onClick={() => setEdit({ name: '', icon: 'briefcase', active: true, sort: data.length })}><Plus size={16} /> Nova categoria</button>
       </PageHead>
-      <div className="grid-2">
+      <div style={{ maxWidth: 820 }}>
         <div className="card">
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Categoria</th><th>Profissionais</th><th>Status</th><th /></tr></thead>
@@ -271,20 +328,6 @@ export function AdminCatalog() {
               </tr>
             ))}</tbody>
           </table></div>
-        </div>
-        <div className="stack-lg">
-          <form className="card card-pad stack" onSubmit={addNb}>
-            <span className="card-title">Bairros ({meta?.neighborhoods?.length})</span>
-            <div className="row wrap" style={{ gap: 6 }}>{meta?.neighborhoods?.map((n) => <span key={n.id} className="badge">{n.name}</span>)}</div>
-            <div className="row"><input className="input" placeholder="Novo bairro" value={nb} onChange={(e) => setNb(e.target.value)} required /><button className="btn btn-primary">Adicionar</button></div>
-          </form>
-          {user.role === 'master' && (
-            <form className="card card-pad stack" onSubmit={addCity}>
-              <span className="card-title">Expandir para nova cidade</span>
-              <p className="small muted">Cidades atendidas: {meta?.cities?.map((c) => `${c.name}/${c.state}`).join(', ')}</p>
-              <div className="row"><input className="input" placeholder="Cidade" value={city.name} onChange={(e) => setCity({ ...city, name: e.target.value })} required /><input className="input" style={{ width: 70 }} maxLength={2} value={city.state} onChange={(e) => setCity({ ...city, state: e.target.value.toUpperCase() })} /><button className="btn btn-outline">Adicionar</button></div>
-            </form>
-          )}
         </div>
       </div>
       {edit && (
@@ -310,12 +353,12 @@ export function AdminPlans() {
   const toast = useToast();
   const { data, loading, reload } = useFetch(() => api.get('/admin/plans'), []);
   const [edit, setEdit] = useState(null);
-  if (loading) return <Spinner />;
+  if (loading || !data) return <Spinner />;
   const save = async () => {
     const body = { ...edit, price_monthly: Number(String(edit.price_monthly).replace(',', '.')), price_yearly: Number(String(edit.price_yearly).replace(',', '.')), trial_days: Number(edit.trial_days), highlight: !!edit.highlight, active: !!edit.active };
     try { await api.put(`/admin/plans/${edit.id}`, body); toast('Plano atualizado'); setEdit(null); reload(); } catch (err) { toast(Object.values(err.fields || {})[0] || err.message, 'error'); }
   };
-  const bools = FEATURE_LABELS.filter(([k]) => !['maxServices', 'maxPhotos', 'leads'].includes(k));
+  const bools = FEATURE_LABELS.filter(([k]) => !['maxServices', 'maxPhotos', 'maxServiceCities', 'leads'].includes(k));
   return (
     <>
       <PageHead title="Planos e preços" subtitle="Alterações valem para novas assinaturas. Assinaturas vigentes mantêm o valor contratado." />
@@ -325,7 +368,7 @@ export function AdminPlans() {
             <div className="row-between"><h3>{p.name}</h3>{p.active ? <span className="badge badge-success">Ativo</span> : <span className="badge">Inativo</span>}</div>
             <p className="small muted">{p.tagline}</p>
             <div><strong style={{ fontSize: '1.4rem' }}>{money(p.price_monthly_cents)}</strong><span className="muted">/mês</span> · <span className="small">{money(p.price_yearly_cents)}/ano</span></div>
-            <p className="small">Teste grátis: {p.trial_days} dias · {p.features.maxServices} serviços · {p.features.maxPhotos} fotos</p>
+            <p className="small">Teste grátis: {p.trial_days} dias · {p.features.maxServices} serviços · {p.features.maxPhotos} fotos · {(p.features.maxServiceCities || 1) >= 99 ? 'região inteira' : `${p.features.maxServiceCities || 1} cidade(s)`}</p>
             <div className="row wrap" style={{ gap: 4 }}>{bools.filter(([k]) => p.features[k]).map(([k, l]) => <span key={k} className="badge badge-info">{l()}</span>)}</div>
             <button className="btn btn-outline" onClick={() => setEdit({ ...p, price_monthly: p.price_monthly_cents / 100, price_yearly: p.price_yearly_cents / 100, features: { ...p.features } })}><Pencil size={16} /> Editar</button>
           </div>
@@ -345,6 +388,7 @@ export function AdminPlans() {
             </div></div>
             <Field label="Máx. serviços"><input className="input" type="number" value={edit.features.maxServices} onChange={(e) => setEdit({ ...edit, features: { ...edit.features, maxServices: Number(e.target.value) } })} /></Field>
             <Field label="Máx. fotos"><input className="input" type="number" value={edit.features.maxPhotos} onChange={(e) => setEdit({ ...edit, features: { ...edit.features, maxPhotos: Number(e.target.value) } })} /></Field>
+            <Field label="Cidades onde aparece" hint="1 = só a cidade-base · 99 = todas as cidades da região"><input className="input" type="number" min="1" max="99" value={edit.features.maxServiceCities || 1} onChange={(e) => setEdit({ ...edit, features: { ...edit.features, maxServiceCities: Number(e.target.value) } })} /></Field>
             <div className="span-2 stack" style={{ gap: 10 }}>
               <span className="label">Recursos incluídos</span>
               {bools.map(([k, l]) => <label key={k} className="switch"><input type="checkbox" checked={!!edit.features[k]} onChange={(e) => setEdit({ ...edit, features: { ...edit.features, [k]: e.target.checked } })} /> {l()}</label>)}
@@ -359,14 +403,15 @@ export function AdminPlans() {
 // ======================= Financeiro =======================
 export function AdminFinance() {
   const [tab, setTab] = useState('subs');
-  const subs = useFetch(() => api.get('/admin/subscriptions'), []);
-  const inv = useFetch(() => api.get('/admin/invoices'), []);
+  const region = useAdminRegion();
+  const subs = useFetch(() => api.get('/admin/subscriptions' + qs({ region })), [region]);
+  const inv = useFetch(() => api.get('/admin/invoices' + qs({ region })), [region]);
   return (
     <>
-      <PageHead title="Financeiro" subtitle="Assinaturas e faturas da plataforma" />
+      <PageHead title="Financeiro" subtitle="Assinaturas e faturas da plataforma"><RegionFilter /></PageHead>
       <div className="tabs mb-2"><button className={`tab ${tab === 'subs' ? 'active' : ''}`} onClick={() => setTab('subs')}>Assinaturas</button><button className={`tab ${tab === 'inv' ? 'active' : ''}`} onClick={() => setTab('inv')}>Faturas</button></div>
       <div className="card">
-        {tab === 'subs' ? (subs.loading ? <Spinner /> : (
+        {tab === 'subs' ? (subs.loading || !subs.data ? <Spinner /> : (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Profissional</th><th>Plano</th><th>Ciclo</th><th>Valor</th><th>Status</th><th>Vence / renova</th><th>Origem</th></tr></thead>
             <tbody>{subs.data.map((s) => (
@@ -375,7 +420,7 @@ export function AdminFinance() {
                 <td className="small muted">{date(s.status === 'trialing' ? s.trial_ends_at : s.current_period_end)}</td><td className="small muted">{s.provider}</td></tr>
             ))}</tbody>
           </table></div>
-        )) : (inv.loading ? <Spinner /> : (
+        )) : (inv.loading || !inv.data ? <Spinner /> : (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>Data</th><th>Profissional</th><th>Descrição</th><th>Forma</th><th>Valor</th><th>Status</th></tr></thead>
             <tbody>{inv.data.map((i) => (
@@ -391,7 +436,7 @@ export function AdminFinance() {
 // ======================= Auditoria =======================
 export function AdminAudit() {
   const { data, loading } = useFetch(() => api.get('/admin/audit'), []);
-  if (loading) return <Spinner />;
+  if (loading || !data) return <Spinner />;
   return (
     <>
       <PageHead title="Auditoria" subtitle="Registro das ações administrativas e eventos importantes" />
@@ -407,16 +452,218 @@ export function AdminAudit() {
 export function AdminSettings() {
   const toast = useToast();
   const { data, loading, setData } = useFetch(() => api.get('/admin/settings'), []);
-  if (loading) return <Spinner />;
-  const save = async () => { try { await api.put('/admin/settings', { require_approval: data.require_approval, announcement: data.announcement }); toast('Configurações salvas'); } catch (err) { toast(err.message, 'error'); } };
+  const regions = useFetch(() => api.get('/admin/regions'), []);
+  if (loading || !data) return <Spinner />;
+  const save = async () => { try { await api.put('/admin/settings', { require_approval: data.require_approval, announcement: data.announcement, default_region: data.default_region }); toast('Configurações salvas'); } catch (err) { toast(err.message, 'error'); } };
   return (
     <>
       <PageHead title="Configurações da plataforma" />
       <div className="card card-pad stack-lg" style={{ maxWidth: 720 }}>
         <label className="switch"><input type="checkbox" checked={data.require_approval} onChange={(e) => setData({ ...data, require_approval: e.target.checked })} /> Exigir aprovação manual de novas vitrines</label>
         <Field label="Aviso no topo do site" hint="Ex.: promoção de lançamento. Deixe vazio para ocultar."><input className="input" value={data.announcement} maxLength={200} onChange={(e) => setData({ ...data, announcement: e.target.value })} /></Field>
+        <Field label="Região padrão" hint="Usada quando o site é acessado por um domínio não cadastrado (ex.: IP do servidor ou domínio novo).">
+          <select className="select" value={data.default_region} onChange={(e) => setData({ ...data, default_region: e.target.value })}>
+            {regions.data?.map((r) => <option key={r.id} value={r.slug}>{r.short_name}</option>)}
+          </select>
+        </Field>
         <div className="alert alert-info"><MessageCircle size={18} /><div>Pagamentos: <strong>{data.billingMode === 'mercadopago' ? 'Mercado Pago (produção)' : 'modo simulado'}</strong>. Credenciais e e-mail são configurados por variáveis de ambiente no servidor (veja o README).</div></div>
         <div><button className="btn btn-primary" onClick={save}><Save size={16} /> Salvar</button></div>
+      </div>
+    </>
+  );
+}
+
+// ======================= Regiões, cidades e bairros =======================
+const emptyRegion = { name: '', short_name: '', state: 'SP', status: 'soon', lat: '', lng: '', zoom: 11, seo_title: '', seo_description: '', domains: '' };
+
+export function AdminRegions() {
+  const { user } = useAuth();
+  const isMaster = user.role === 'master';
+  const { data, loading, reload } = useFetch(() => api.get('/admin/regions'), []);
+  const [edit, setEdit] = useState(null);
+  const [open, setOpen] = useState(null);
+  if (loading || !data) return <Spinner />;
+  const current = data.find((r) => r.id === open) || (data.length === 1 ? data[0] : null);
+  return (
+    <>
+      <PageHead title="Regiões" subtitle="Cada domínio atende uma região: a cidade-sede e as cidades vizinhas com economia integrada.">
+        {isMaster && <button className="btn btn-primary" onClick={() => setEdit(emptyRegion)}><Plus size={16} /> Nova região</button>}
+      </PageHead>
+      <div className="card">
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Região</th><th>Situação</th><th>Domínios</th><th>Cidades</th><th>Vitrines</th><th>Espera</th><th>Gestor</th><th /></tr></thead>
+          <tbody>{data.map((r) => (
+            <tr key={r.id} className={current?.id === r.id ? 'row-selected' : ''}>
+              <td><button className="bold text-primary" style={{ textAlign: 'left' }} onClick={() => setOpen(r.id)}>Vitrine {r.short_name}</button><div className="xs muted">{r.name}/{r.state}</div></td>
+              <td><span className={`badge ${REGION_STATUS[r.status][1]}`}>{REGION_STATUS[r.status][0]}</span></td>
+              <td className="xs">{r.domains.filter((d) => !d.startsWith('www.')).join(', ') || <span className="muted">—</span>}</td>
+              <td>{r.cities}</td><td>{r.professionals}</td><td>{r.waitlist}</td>
+              <td className="small muted">{r.managers || '—'}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>
+                <a className="icon-btn" href={r.url} target="_blank" rel="noreferrer" title="Abrir site da região"><Globe size={16} /></a>
+                <button className="icon-btn" title="Cidades e bairros" onClick={() => setOpen(r.id)}><MapPin size={16} /></button>
+                {isMaster && <button className="icon-btn" title="Editar região" onClick={() => setEdit({ ...r, lat: r.lat ?? '', lng: r.lng ?? '', seo_title: r.seo_title || '', seo_description: r.seo_description || '', domains: r.domains.join('\n') })}><Pencil size={16} /></button>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      </div>
+      {current && <RegionCities key={current.id} region={current} isMaster={isMaster} onChange={reload} />}
+      {edit && <RegionModal region={edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload(); }} />}
+    </>
+  );
+}
+
+function RegionModal({ region, onClose, onDone }) {
+  const toast = useToast();
+  const [r, setR] = useState(region);
+  const [errors, setErrors] = useState({});
+  const set = (k) => (e) => setR({ ...r, [k]: e.target.value });
+  const save = async () => {
+    const body = {
+      name: r.name, short_name: r.short_name, state: r.state, status: r.status, zoom: Number(r.zoom) || 11,
+      lat: r.lat === '' ? null : Number(r.lat), lng: r.lng === '' ? null : Number(r.lng),
+      seo_title: r.seo_title || null, seo_description: r.seo_description || null,
+      domains: r.domains.split(/[\s,]+/).map((d) => d.trim().toLowerCase()).filter(Boolean),
+    };
+    try { r.id ? await api.put(`/admin/regions/${r.id}`, body) : await api.post('/admin/regions', body); toast('Região salva'); onDone(); }
+    catch (err) { setErrors(err.fields || {}); toast(err.message, 'error'); }
+  };
+  return (
+    <Modal title={r.id ? `Editar Vitrine ${region.short_name}` : 'Nova região'} size="lg" onClose={onClose} footer={<><button className="btn btn-outline" onClick={onClose}>Cancelar</button><button className="btn btn-primary" onClick={save}><Save size={16} /> Salvar</button></>}>
+      <div className="form-grid">
+        <Field label="Nome da marca" hint="Aparece como “Vitrine {nome}”" error={errors.short_name}><input className="input" value={r.short_name} onChange={set('short_name')} placeholder="Campinas" /></Field>
+        <Field label="Nome completo da região" error={errors.name}><input className="input" value={r.name} onChange={set('name')} placeholder="Campinas e região" /></Field>
+        <Field label="UF" error={errors.state}><input className="input" maxLength={2} value={r.state} onChange={(e) => setR({ ...r, state: e.target.value.toUpperCase() })} /></Field>
+        <Field label="Situação" hint="Em breve: o site mostra a lista de espera.">
+          <select className="select" value={r.status} onChange={set('status')}>{Object.entries(REGION_STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
+        </Field>
+        <Field label="Latitude do centro" error={errors.lat}><input className="input" value={r.lat} onChange={set('lat')} placeholder="-22.9056" /></Field>
+        <Field label="Longitude do centro" error={errors.lng}><input className="input" value={r.lng} onChange={set('lng')} placeholder="-47.0608" /></Field>
+        <Field label="Domínios (um por linha)" className="span-2" hint="O primeiro é o principal (usado em e-mails, SEO e links). Inclua também a versão com www." error={errors.domains}>
+          <textarea className="textarea" rows={3} value={r.domains} onChange={set('domains')} placeholder={'vitrinecampinas.com.br\nwww.vitrinecampinas.com.br'} />
+        </Field>
+        <Field label="Título para o Google (opcional)" className="span-2" error={errors.seo_title}><input className="input" value={r.seo_title} onChange={set('seo_title')} maxLength={120} /></Field>
+        <Field label="Descrição para o Google (opcional)" className="span-2" error={errors.seo_description}><textarea className="textarea" rows={2} value={r.seo_description} onChange={set('seo_description')} maxLength={300} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function RegionCities({ region, isMaster, onChange }) {
+  const toast = useToast();
+  const { data, loading, reload } = useFetch(() => api.get(`/admin/regions/${region.id}/cities`), [region.id]);
+  const [edit, setEdit] = useState(null);
+  const [nbCity, setNbCity] = useState(null);
+  const save = async () => {
+    const body = { region_id: region.id, name: edit.name, state: edit.state, lat: edit.lat === '' ? null : Number(edit.lat), lng: edit.lng === '' ? null : Number(edit.lng), is_hub: !!edit.is_hub, active: edit.active !== false && edit.active !== 0 };
+    try { edit.id ? await api.put(`/admin/cities/${edit.id}`, body) : await api.post('/admin/cities', body); toast('Cidade salva'); setEdit(null); reload(); onChange(); }
+    catch (err) { toast(Object.values(err.fields || {})[0] || err.message, 'error'); }
+  };
+  return (
+    <div className="card mt-3">
+      <div className="card-header">
+        <span className="card-title">Cidades de Vitrine {region.short_name}</span>
+        {isMaster && <button className="btn btn-outline btn-sm" onClick={() => setEdit({ name: '', state: region.state, lat: '', lng: '', is_hub: false, active: true })}><Plus size={14} /> Adicionar cidade</button>}
+      </div>
+      {loading || !data ? <Spinner /> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Cidade</th><th>Coordenadas</th><th>Bairros</th><th>Vitrines (base)</th><th /></tr></thead>
+          <tbody>{data.map((c) => (
+            <tr key={c.id}>
+              <td><strong>{c.name}</strong>/{c.state} {c.is_hub ? <span className="badge badge-info">Sede</span> : null} {!c.active && <span className="badge">Inativa</span>}</td>
+              <td className="xs muted">{c.lat != null ? `${c.lat}, ${c.lng}` : <span className="badge badge-warning">sem coordenadas</span>}</td>
+              <td>{c.neighborhoods}</td><td>{c.professionals}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>
+                <button className="btn btn-ghost btn-sm" onClick={() => setNbCity(c)}><ListChecks size={14} /> Bairros</button>
+                {isMaster && <button className="icon-btn" title="Editar" onClick={() => setEdit({ ...c, lat: c.lat ?? '', lng: c.lng ?? '' })}><Pencil size={16} /></button>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      <p className="xs muted" style={{ padding: '0 24px 18px' }}>As coordenadas ordenam o “Perto de mim” e posicionam o mapa. Profissionais escolhem uma cidade-base e, conforme o plano, outras cidades da região que atendem.</p>
+      {edit && (
+        <Modal title={edit.id ? `Editar ${edit.name}` : 'Nova cidade'} onClose={() => setEdit(null)} footer={<><button className="btn btn-outline" onClick={() => setEdit(null)}>Cancelar</button><button className="btn btn-primary" onClick={save}>Salvar</button></>}>
+          <div className="form-grid">
+            <Field label="Cidade"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+            <Field label="UF"><input className="input" maxLength={2} value={edit.state} onChange={(e) => setEdit({ ...edit, state: e.target.value.toUpperCase() })} /></Field>
+            <Field label="Latitude"><input className="input" value={edit.lat} onChange={(e) => setEdit({ ...edit, lat: e.target.value })} /></Field>
+            <Field label="Longitude"><input className="input" value={edit.lng} onChange={(e) => setEdit({ ...edit, lng: e.target.value })} /></Field>
+            <div className="span-2 row wrap">
+              <label className="switch"><input type="checkbox" checked={!!edit.is_hub} onChange={(e) => setEdit({ ...edit, is_hub: e.target.checked })} /> Cidade-sede</label>
+              <label className="switch"><input type="checkbox" checked={edit.active !== false && edit.active !== 0} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Ativa</label>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {nbCity && <NeighborhoodsModal city={nbCity} onClose={() => { setNbCity(null); reload(); }} />}
+    </div>
+  );
+}
+
+function NeighborhoodsModal({ city, onClose }) {
+  const toast = useToast();
+  const { data, reload } = useFetch(() => api.get(`/admin/cities/${city.id}/neighborhoods`), [city.id]);
+  const [name, setName] = useState('');
+  const add = async (e) => {
+    e.preventDefault();
+    try { await api.post('/admin/neighborhoods', { city_id: city.id, name }); setName(''); reload(); } catch (err) { toast(Object.values(err.fields || {})[0] || err.message, 'error'); }
+  };
+  const del = async (n) => { try { await api.del(`/admin/neighborhoods/${n.id}`); reload(); } catch (err) { toast(err.message, 'error'); } };
+  return (
+    <Modal title={`Bairros de ${city.name}`} onClose={onClose} footer={<button className="btn btn-primary" onClick={onClose}>Concluir</button>}>
+      <div className="stack">
+        <p className="small muted">Bairros são opcionais — em cidades pequenas a cidade basta. Só é possível excluir bairros sem vitrines.</p>
+        <form className="row" onSubmit={add}><input className="input" placeholder="Novo bairro" value={name} onChange={(e) => setName(e.target.value)} required /><button className="btn btn-primary">Adicionar</button></form>
+        {!data ? <Spinner /> : !data.length ? <p className="small muted">Nenhum bairro cadastrado.</p> : (
+          <div className="row wrap" style={{ gap: 6 }}>{data.map((n) => (
+            <span key={n.id} className="badge" style={{ paddingRight: 4 }}>{n.name}{n.professionals ? ` (${n.professionals})` : ''}
+              {!n.professionals && <button className="icon-btn" style={{ width: 20, height: 20 }} aria-label={`Excluir ${n.name}`} onClick={() => del(n)}><X size={12} /></button>}
+            </span>
+          ))}</div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+// ======================= Lista de espera =======================
+export function AdminWaitlist() {
+  const region = useAdminRegion();
+  const [type, setType] = useState('');
+  const { data, loading } = useFetch(() => api.get('/admin/waitlist' + qs({ region, type })), [region, type]);
+  const exportCsv = () => {
+    const rows = [['Região', 'Tipo', 'Nome', 'E-mail', 'WhatsApp', 'Cidade', 'Categoria', 'Data'],
+      ...data.map((w) => [w.region, w.type === 'professional' ? 'Profissional' : 'Cliente', w.name, w.email, w.phone || '', w.city || '', w.category || '', w.created_at.slice(0, 10)])];
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'lista-de-espera.csv'; a.click();
+  };
+  return (
+    <>
+      <PageHead title="Lista de espera" subtitle="Interessados nas regiões que ainda vão abrir — sua base de lançamento"><RegionFilter /></PageHead>
+      <div className="card">
+        <div className="card-header">
+          <div className="row wrap" style={{ gap: 6 }}>{[['', 'Todos'], ['professional', 'Profissionais'], ['client', 'Clientes']].map(([v, l]) => <button key={v} className={`chip ${type === v ? 'active' : ''}`} onClick={() => setType(v)}>{l}</button>)}</div>
+          <button className="btn btn-outline btn-sm" disabled={!data?.length} onClick={exportCsv}><Download size={14} /> Exportar CSV</button>
+        </div>
+        {loading || !data ? <Spinner /> : !data.length ? <Empty icon={Inbox} title="Ninguém na lista ainda">Divulgue o domínio da região para captar interessados antes do lançamento.</Empty> : (
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Nome</th><th>Tipo</th><th>Região / cidade</th><th>Categoria</th><th>Contato</th><th>Data</th></tr></thead>
+            <tbody>{data.map((w) => (
+              <tr key={w.id}>
+                <td><strong>{w.name}</strong></td>
+                <td>{w.type === 'professional' ? <span className="badge badge-info">Profissional</span> : <span className="badge">Cliente</span>}</td>
+                <td className="small">{w.region}<div className="xs muted">{w.city}</div></td>
+                <td className="small">{w.category || '—'}</td>
+                <td className="small">{w.email}<div className="xs muted">{w.phone ? phone(w.phone.replace(/\D/g, '')) : ''}</div></td>
+                <td className="small muted">{date(w.created_at)}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )}
       </div>
     </>
   );

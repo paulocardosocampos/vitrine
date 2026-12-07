@@ -142,3 +142,10 @@
 .legal h2 { font-size: 1.15rem; margin: 28px 0 8px; }
 .legal p, .legal li { color: var(--ink-2); margin-bottom: 8px; }
 .legal ul { list-style: disc; padding-left: 22px; }
+
+/* ---------- Multi-regiões ---------- */
+.hero-popular a.hero-near { background: var(--accent); color: #1f1600; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.hero-popular a.hero-near:hover { background: #ffc53d; }
+.section-tight { padding-bottom: 0; }
+.city-chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.city-chips .chip:hover { border-color: var(--brand-600); color: var(--brand-700); }

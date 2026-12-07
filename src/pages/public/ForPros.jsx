@@ -9,6 +9,7 @@ import './public.css';
 export const FEATURE_LABELS = [
   ['maxServices', (v) => `Até ${v} serviços na vitrine`],
   ['maxPhotos', (v) => `Até ${v} fotos na galeria`],
+  ['maxServiceCities', (v) => (v >= 99 ? 'Aparece em todas as cidades da região' : v > 1 ? `Aparece em até ${v} cidades da região` : 'Aparece na sua cidade')],
   ['leads', () => 'Pedidos de orçamento ilimitados'],
   ['agenda', () => 'Agenda online com controle de horários'],
   ['crm', () => 'CRM: histórico e anotações de clientes'],

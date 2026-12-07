@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { MapPin, BadgeCheck, Heart, MessageCircle, Send, Instagram, Globe, Home, Store, Clock, Share2, Star, Crown } from 'lucide-react';
+import { MapPin, Route, BadgeCheck, Heart, MessageCircle, Send, Instagram, Globe, Home, Store, Clock, Share2, Star, Crown } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { api } from '../../lib/api';
 import { servicePrice, whatsappLink, date, maskPhone } from '../../lib/format';
@@ -68,10 +68,17 @@ export default function Profile() {
             {p.headline && <p className="muted" style={{ fontSize: '1.05rem' }}>{p.headline}</p>}
             <div className="row wrap mt-1 small" style={{ gap: 16 }}>
               <span className="row" style={{ gap: 6 }}><Stars value={p.rating_avg} size={15} /> <strong>{p.rating_count ? Number(p.rating_avg).toFixed(1) : 'Novo'}</strong> {p.rating_count ? <span className="muted">({p.rating_count} avaliações)</span> : null}</span>
-              <span className="row muted" style={{ gap: 4 }}><MapPin size={15} /> {p.neighborhood}, {p.city}</span>
+              <span className="row muted" style={{ gap: 4 }}><MapPin size={15} /> {p.neighborhood ? `${p.neighborhood}, ${p.city}` : p.city}</span>
               {p.attends_at_home ? <span className="row muted" style={{ gap: 4 }}><Home size={15} /> Atende a domicílio</span> : null}
               {p.attends_at_place ? <span className="row muted" style={{ gap: 4 }}><Store size={15} /> Atende no local</span> : null}
             </div>
+            {p.serviceCities?.length > 0 && (
+              <p className="row small mt-1" style={{ gap: 6, alignItems: 'flex-start' }}>
+                <Route size={15} className="text-primary" style={{ marginTop: 3, flexShrink: 0 }} />
+                <span><strong>Também atende em:</strong> {p.serviceCities.map((c) => c.name).join(', ')}</span>
+              </p>
+            )}
+            {p.homeRegion && <p className="xs muted mt-1">Profissional baseado(a) na região de <a className="text-primary" href={`${p.homeRegion.url}/p/${p.slug}`}>{p.homeRegion.short_name}</a>.</p>}
           </div>
           <div className="row">
             <button className="btn btn-outline" onClick={share}><Share2 size={16} /> Compartilhar</button>
